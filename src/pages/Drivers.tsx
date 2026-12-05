@@ -4,6 +4,7 @@ import type { Constructor, Driver } from '../api/types'
 import { DriverAvatar, Empty, ErrorBox, Flag, Loader, PageHeader } from '../components/ui'
 import { useAsync } from '../hooks/useAsync'
 import { teamColor } from '../lib/teams'
+import { useCurrentSeason } from '../season'
 
 interface Row {
   driver: Driver
@@ -28,6 +29,7 @@ async function load(season: string): Promise<Row[]> {
 export default function Drivers() {
   const { season = '' } = useParams()
   const { data, error, loading } = useAsync(() => load(season), [season])
+  const isCurrent = season === useCurrentSeason()
   if (loading) return <Loader />
   if (error || !data) return <ErrorBox error={error} />
 
@@ -46,8 +48,8 @@ export default function Drivers() {
             className="driver-card"
             style={{ ['--team' as string]: teamColor(team?.constructorId) }}
           >
-            <div className="driver-card-num">{driver.permanentNumber ?? ''}</div>
-            <DriverAvatar driver={driver} team={team} size={64} />
+            <div className="driver-card-num">{isCurrent ? driver.permanentNumber ?? '' : ''}</div>
+            <DriverAvatar driver={driver} team={team} size={64} number={isCurrent ? driver.permanentNumber : undefined} />
             <div className="driver-card-body">
               <span className="muted small">{driver.givenName}</span>
               <h3>{driver.familyName}</h3>

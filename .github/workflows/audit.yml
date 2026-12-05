@@ -1,0 +1,27 @@
+name: Audyt historyczny danych
+
+# API Jolpica odrzuca zapytania z serwerów GitHub Actions (HTTP 403), więc audyt i testy na
+# prawdziwych danych uruchamia się lokalnie: `npm run test:live` i `npm run audit`.
+# Ten workflow zostaje do ręcznego uruchomienia, gdyby API zaczęło przyjmować takie zapytania.
+on:
+  workflow_dispatch:
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run audit
+      - name: Raport w podsumowaniu
+        if: always()
+        run: test -f audit-report.md && cat audit-report.md >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: audit-report
+          path: audit-report.md

@@ -61,7 +61,7 @@ export default function DriverProfile() {
     <>
       <div className="profile-hero" style={{ ['--team' as string]: teamColor(latestTeam?.constructorId) }}>
         <div className="profile-number">{driver.permanentNumber ?? ''}</div>
-        <DriverAvatar driver={driver} team={latestTeam} size={110} />
+        <DriverAvatar driver={driver} team={latestTeam} size={110} number={driver.permanentNumber} />
         <PageHeader
           kicker={
             <>

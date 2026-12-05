@@ -8,6 +8,29 @@ describe('mapy torów', () => {
     expect(findCircuit('45.6156', '9.28111')?.shape.id).toBe('it-1922') // Monza
   })
 
+  it('mapa tylko dla sezonów z tym samym układem toru', () => {
+    expect(findCircuit('52.0786', '-1.01694', 2023)?.shape.id).toBe('gb-1948')
+    expect(findCircuit('52.0786', '-1.01694', 2005)).toBeNull() // Silverstone przed układem Arena
+    expect(findCircuit('24.4672', '54.6031', 2019)).toBeNull() // Abu Zabi przed przebudową 2021
+    expect(findCircuit('24.4672', '54.6031', 2021)?.shape.id).toBe('ae-2009')
+    expect(findCircuit('26.0325', '50.5106', 2020, 'Sakhir Grand Prix')).toBeNull()
+    expect(findCircuit('26.0325', '50.5106', 2020, 'Bahrain Grand Prix')?.shape.id).toBe('bh-2002')
+    expect(findCircuit('36.1147', '-115.173', 1982)).toBeNull() // Caesars Palace, nie Las Vegas Strip
+  })
+
+  it('kierunek jazdy: Interlagos i Yas Marina przeciwnie do ruchu wskazówek zegara, Monza zgodnie', () => {
+    const area = (id: [number, string, string]) => {
+      const g = findCircuit(id[1], id[2], id[0])!
+      const p = g.shape.path
+      let a = 0
+      for (let i = 0; i < p.length - 1; i++) a += p[i][0] * p[i + 1][1] - p[i + 1][0] * p[i][1]
+      return a
+    }
+    expect(area([2023, '-23.7036', '-46.6997'])).toBeLessThan(0)
+    expect(area([2023, '24.4672', '54.6031'])).toBeLessThan(0)
+    expect(area([2023, '45.6156', '9.28111'])).toBeGreaterThan(0)
+  })
+
   it('zwraca null, gdy toru nie ma w danych lub brak współrzędnych', () => {
     expect(findCircuit('0', '0')).toBeNull()
     expect(findCircuit(undefined, undefined)).toBeNull()

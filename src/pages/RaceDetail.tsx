@@ -36,7 +36,7 @@ function ResultsTable({ results, sprint }: { results: RaceResult[]; sprint?: boo
                   <PosBadge pos={r.positionText} />
                 </td>
                 <td className="driver-cell">
-                  <DriverAvatar driver={r.Driver} team={r.Constructor} size={34} />
+                  <DriverAvatar driver={r.Driver} team={r.Constructor} size={34} number={r.number} />
                   <div>
                     <DriverLink driver={r.Driver} />
                     <div className="show-sm muted small">{r.Constructor.name}</div>
@@ -97,7 +97,7 @@ function QualifyingTable({ results }: { results: QualifyingResult[] }) {
                 <PosBadge pos={r.position} />
               </td>
               <td className="driver-cell">
-                <DriverAvatar driver={r.Driver} team={r.Constructor} size={34} />
+                <DriverAvatar driver={r.Driver} team={r.Constructor} size={34} number={r.number} />
                 <DriverLink driver={r.Driver} />
               </td>
               <td className="hide-sm">
@@ -181,7 +181,7 @@ export default function RaceDetail() {
         </p>
         {winner && (
           <div className="winner-banner" style={{ ['--team' as string]: teamColor(winner.Constructor.constructorId) }}>
-            <DriverAvatar driver={winner.Driver} team={winner.Constructor} size={56} />
+            <DriverAvatar driver={winner.Driver} team={winner.Constructor} size={56} number={winner.number} />
             <div>
               <div className="muted small">Zwycięzca</div>
               <DriverLink driver={winner.Driver} />

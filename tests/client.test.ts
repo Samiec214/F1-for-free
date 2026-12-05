@@ -54,6 +54,21 @@ describe('klient API', () => {
     expect(n).toBe(2)
   })
 
+  it('ponawia po błędzie sieci (limit bez nagłówków CORS)', async () => {
+    let n = 0
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        n++
+        if (n === 1) throw new TypeError('Failed to fetch')
+        return new Response(JSON.stringify({ MRData: { total: '0', limit: '30', offset: '0', SeasonTable: { Seasons: [{ season: '2020' }] } } }))
+      }),
+    )
+    const { getSeasons } = await freshApi()
+    expect(await getSeasons()).toEqual(['2020'])
+    expect(n).toBe(2)
+  })
+
   it('zgłasza czytelny błąd przy awarii serwera', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 500 })))
     const { getSeasons } = await freshApi()

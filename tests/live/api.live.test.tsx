@@ -58,13 +58,44 @@ describe('prawdziwe dane z API Jolpica', () => {
 
   it('każdy tor sezonu 2023 ma mapę', async () => {
     const races = await getSchedule('2023')
-    const missing = races.filter((r) => !findCircuit(r.Circuit.Location.lat, r.Circuit.Location.long)).map((r) => r.Circuit.circuitId)
+    const missing = races.filter((r) => !findCircuit(r.Circuit.Location.lat, r.Circuit.Location.long, 2023, r.raceName)).map((r) => r.Circuit.circuitId)
     expect(missing).toEqual([])
   })
 
   it('profil: Hamilton ma 7 tytułów', async () => {
     const lists = await getDriverSeasonStandings('hamilton')
     expect(lists.filter((l) => l.DriverStandings?.[0].position === '1')).toHaveLength(7)
+  })
+
+  it('fakty historyczne z różnych epok się zgadzają', async () => {
+    // 1950: pierwszy wyścig MŚ – Silverstone, 13 maja, wygrał Farina
+    const r1950 = await getRaceResults('1950', '1')
+    expect(r1950?.date).toBe('1950-05-13')
+    expect(r1950?.Circuit.circuitId).toBe('silverstone')
+    expect(r1950?.Results?.[0].Driver.driverId).toBe('farina')
+    // 1976: Hunt mistrzem o 1 punkt przed Laudą
+    const s1976 = (await getDriverStandings('1976'))!.DriverStandings!
+    expect(s1976[0].Driver.driverId).toBe('hunt')
+    expect(Number(s1976[0].points) - Number(s1976[1].points)).toBe(1)
+    // 1994: Schumacher 92, Hill 91
+    const s1994 = (await getDriverStandings('1994'))!.DriverStandings!
+    expect([s1994[0].Driver.driverId, s1994[0].points, s1994[1].points]).toEqual(['michael_schumacher', '92', '91'])
+    // 2008: Hamilton 98, Massa 97
+    const s2008 = (await getDriverStandings('2008'))!.DriverStandings!
+    expect([s2008[0].Driver.driverId, s2008[0].points, s2008[1].points]).toEqual(['hamilton', '98', '97'])
+    // 2021: finał w Abu Zabi 12 grudnia, wygrał Verstappen
+    const abu = await getRaceResults('2021', '22')
+    expect(abu?.date).toBe('2021-12-12')
+    expect(abu?.Results?.[0].Driver.driverId).toBe('max_verstappen')
+  })
+
+  it('mapa w symulacji: prawdziwa dla aktualnych układów, schemat dla starych', async () => {
+    const s2023 = await getSchedule('2023')
+    const s2005 = await getSchedule('2005')
+    const silver23 = s2023.find((r) => r.Circuit.circuitId === 'silverstone')!
+    const silver05 = s2005.find((r) => r.Circuit.circuitId === 'silverstone')!
+    expect(findCircuit(silver23.Circuit.Location.lat, silver23.Circuit.Location.long, 2023)?.shape.id).toBe('gb-1948')
+    expect(findCircuit(silver05.Circuit.Location.lat, silver05.Circuit.Location.long, 2005)).toBeNull()
   })
 
   it('ekran klasyfikacji 2021 renderuje prawdziwe dane', async () => {

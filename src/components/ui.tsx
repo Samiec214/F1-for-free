@@ -62,7 +62,11 @@ export function TeamTag({ team }: { team?: Constructor }) {
   )
 }
 
-export function DriverAvatar({ driver, team, size = 44 }: { driver: Driver; team?: Constructor; size?: number }) {
+/**
+ * Awatar kierowcy. Numer startowy podajemy jawnie (`number`), bo numery zmieniały się w czasie –
+ * w wynikach historycznych pokazujemy numer z danego wyścigu, a nie obecny.
+ */
+export function DriverAvatar({ driver, team, size = 44, number }: { driver: Driver; team?: Constructor; size?: number; number?: string }) {
   const color = teamColor(team?.constructorId)
   const initials = (driver.code ?? `${driver.givenName[0]}${driver.familyName.slice(0, 2)}`).toUpperCase()
   return (
@@ -72,7 +76,7 @@ export function DriverAvatar({ driver, team, size = 44 }: { driver: Driver; team
       aria-hidden
     >
       <span>{initials}</span>
-      {driver.permanentNumber && <em>{driver.permanentNumber}</em>}
+      {number && <em>{number}</em>}
     </div>
   )
 }
