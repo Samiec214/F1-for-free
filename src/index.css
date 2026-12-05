@@ -239,7 +239,19 @@ table.results { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
 .track-card { display: grid; place-items: center; }
 .track { width: 100%; max-width: 380px; }
 .track .car { transition: transform 0.12s linear; }
-.car-label { fill: #fff; font-size: 9px; font-weight: 900; font-family: var(--font); paint-order: stroke; stroke: #0b0b0f; stroke-width: 3px; }
+.play-label { margin-left: 2px; }
+.track-wrap { position: relative; width: 100%; }
+.track.real { display: block; width: 100%; max-height: 460px; margin: 0 auto; }
+.track-outline { fill: none; stroke: #0b0b0f; stroke-width: 46; stroke-linejoin: round; stroke-linecap: round; }
+.track-surface { fill: none; stroke: #2c2e38; stroke-width: 34; stroke-linejoin: round; stroke-linecap: round; filter: drop-shadow(0 0 18px rgba(225, 6, 0, 0.18)); }
+.track-center { fill: none; stroke: rgba(255, 255, 255, 0.14); stroke-width: 2; stroke-dasharray: 10 14; }
+.finish-line { fill: #fff; stroke: #0b0b0f; stroke-width: 2; }
+.pit-ring { fill: none; stroke: var(--gold); stroke-width: 5; stroke-dasharray: 8 6; }
+.track-info { position: absolute; left: 6px; top: 0; display: flex; align-items: baseline; gap: 6px; }
+.track-info b { font-size: 2.2rem; font-weight: 900; font-style: italic; line-height: 1; }
+.track-info span { color: var(--muted); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.1em; }
+.car-label { fill: #fff; font-size: 26px; font-weight: 900; font-family: var(--font); paint-order: stroke; stroke: #0b0b0f; stroke-width: 8px; }
+.car-label.small-label { font-size: 9px; stroke-width: 3px; }
 .track-lap { fill: #fff; font-size: 44px; font-weight: 900; font-style: italic; font-family: var(--font); }
 .track-lap-sub { fill: var(--muted); font-size: 12px; font-family: var(--font); text-transform: uppercase; letter-spacing: 0.1em; }
 .feed { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-height: 360px; overflow: hidden; }
@@ -269,7 +281,18 @@ table.results { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
   .container { padding: 18px 12px 40px; }
   .tower-row { grid-template-columns: 24px 4px 44px 1fr 74px; }
   .t-team, .t-delta { display: none; }
-  .controls { top: 58px; }
+  .controls { top: 58px; display: grid; grid-template-columns: auto 1fr; gap: 8px 12px; padding: 10px 12px; }
+  .controls .play { min-width: 0; width: 44px; height: 44px; padding: 0; border-radius: 50%; }
+  .play-label { display: none; }
+  .scrub { min-width: 0; }
+  .speeds { grid-column: 1 / -1; justify-content: space-between; }
+  .speeds button { flex: 1; padding: 4px 0; font-size: 0.85rem; }
+  .race-clock { display: none; }
+  .track-info b { font-size: 1.6rem; }
+  .track.real { max-height: 300px; }
+  .replay-side .track-card { order: -1; }
+  .replay-grid { display: flex; flex-direction: column; }
+  .replay-side { display: contents; }
   .profile-number { font-size: 8rem; }
   .mini-standings li { grid-template-columns: 30px 1fr 60px 40px; }
 }

@@ -59,6 +59,9 @@ describe('ekrany aplikacji (dane testowe)', () => {
     expect(await screen.findByText('Klasyfikacja na żywo', {}, T)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Start/ })).toBeInTheDocument()
     expect(document.querySelectorAll('.tower-row')).toHaveLength(20)
+    // prawdziwa mapa Monako zamiast schematu
+    expect(document.querySelector('svg.track.real .track-surface')).not.toBeNull()
+    expect(screen.getByText(/Circuit de Monaco/)).toBeInTheDocument()
   })
 
   it('Nieznany adres pokazuje komunikat', async () => {

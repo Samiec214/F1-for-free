@@ -15,9 +15,14 @@ Nieoficjalna, fanowska aplikacja webowa z wynikami Formuły 1: przejrzysta, ciem
 | **Klasyfikacje** | Kierowcy i konstruktorzy + wykres punktów runda po rundzie |
 | **Kierowcy** | Karty kierowców sezonu |
 | **Profil kierowcy** | Starty, zwycięstwa, podia, pole position, tytuły, punkty w każdym sezonie, ostatnie wyścigi |
-| **Symulacja na żywo** | Odtworzenie wyścigu okrążenie po okrążeniu: wieża czasowa z odstępami, pit stopy, schematyczny tor z bolidami, komentarz (zmiany lidera, najszybsze okrążenia, awarie), wykres pozycji. Prędkość 1×–120×, Spacja = start/pauza, ←/→ = okrążenie. Dane od 1996 r. (pit stopy od 2011) |
+| **Symulacja na żywo** | Odtworzenie wyścigu okrążenie po okrążeniu: wieża czasowa z odstępami, pit stopy, schematyczny tor z bolidami, komentarz (zmiany lidera, najszybsze okrążenia, awarie), wykres pozycji. Bolidy jeżdżą po prawdziwej mapie toru (40 torów; dla pozostałych schemat). Prędkość 1×–120×, Spacja = start/pauza, ←/→ = okrążenie. Dane od 1996 r. (pit stopy od 2011) |
 
 Dostępne są wszystkie sezony od 1950 r. (wybór sezonu w prawym górnym rogu).
+
+## Źródła danych
+
+- Wyniki: [Jolpica F1](https://github.com/jolpica/jolpica-f1) (następca Ergast)
+- Kształty torów: [bacinger/f1-circuits](https://github.com/bacinger/f1-circuits) (licencja MIT, © Tomislav Bacinger), przeliczone do `src/data/circuits.json`
 
 ## Uruchomienie
 
