@@ -318,3 +318,52 @@ table.results { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
 .logo-credits { padding: 10px 20px 14px; margin: 0; }
 .logo-credits a { color: inherit; text-decoration: underline; text-decoration-color: rgba(255,255,255,0.25); }
 .mini-standings .team-badge { margin-right: 2px; }
+
+/* ── Strategia i telemetria (OpenF1) ── */
+.insight-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+@media (max-width: 900px) { .insight-grid { grid-template-columns: 1fr; } }
+.source-note { margin: -6px 0 20px; }
+.source-note a { color: var(--accent-2); }
+.chips-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+.info-chip { font-size: 0.84rem; padding: 6px 12px; border-radius: 999px; background: rgba(255,255,255,0.05); border: 1px solid var(--line); color: var(--muted); }
+.info-chip b { color: var(--text, #fff); }
+.tyre-chart { --code-w: 64px; --stops-w: 34px; position: relative; }
+.tyre-axis, .tyre-row { display: grid; grid-template-columns: var(--code-w) 1fr var(--stops-w); align-items: center; gap: 8px; }
+.tyre-axis .tyre-track { height: 16px; }
+.tyre-axis .tyre-track span { position: absolute; transform: translateX(-50%); font-size: 0.7rem; color: var(--muted); }
+.tyre-track { position: relative; height: 18px; }
+.tyre-rows { position: relative; }
+.tyre-neutral-layer { position: absolute; inset: 0 calc(var(--stops-w) + 8px) 0 calc(var(--code-w) + 8px); pointer-events: none; z-index: 2; }
+.tyre-neutral-layer .neutral { position: absolute; top: -18px; bottom: 0; background: rgba(255, 209, 46, 0.13); border-left: 1px dashed rgba(255, 209, 46, 0.6); border-right: 1px dashed rgba(255, 209, 46, 0.6); font-size: 0.62rem; font-weight: 800; color: #ffd12e; text-align: center; pointer-events: auto; min-width: 4px; }
+.tyre-neutral-layer .neutral.red { background: rgba(225, 6, 0, 0.18); border-color: rgba(225, 6, 0, 0.7); }
+.tyre-row { padding: 3px 0; }
+.tyre-row:hover .tyre-track { filter: brightness(1.15); }
+.tyre-code { font-weight: 800; font-size: 0.82rem; border-left: 3px solid var(--team); padding-left: 6px; white-space: nowrap; }
+.tyre-code small { color: var(--muted); font-weight: 600; margin-right: 2px; }
+.stint { position: absolute; top: 0; bottom: 0; background: var(--c); border-radius: 5px; border: 2px solid #0b0b0f; box-sizing: border-box; color: #111; font-size: 0.68rem; font-weight: 900; display: grid; place-items: center; transition: transform 0.15s; cursor: default; }
+.stint.used { background: repeating-linear-gradient(135deg, var(--c) 0 6px, color-mix(in srgb, var(--c) 65%, #000) 6px 9px); }
+.stint:hover { transform: scaleY(1.25); z-index: 3; }
+.tyre-stops { font-size: 0.78rem; color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+.tyre-legend { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 14px; font-size: 0.8rem; }
+.tyre-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.tyre-legend i { width: 14px; height: 10px; border-radius: 3px; display: inline-block; }
+.tyre-legend .used-swatch { background: repeating-linear-gradient(135deg, #999 0 4px, #555 4px 6px); }
+.race-timeline { list-style: none; margin: 0; padding: 0; max-height: 380px; overflow: auto; }
+.race-timeline li { display: grid; grid-template-columns: 62px 26px 1fr; gap: 8px; align-items: start; padding: 8px 0; border-bottom: 1px solid rgba(255,255,255,0.05); }
+.ev-lap { font-size: 0.75rem; color: var(--muted); font-variant-numeric: tabular-nums; padding-top: 2px; }
+.ev.red strong { color: #ff5a52; }
+.ev.sc strong, .ev.vsc strong { color: #ffd12e; }
+.ev-driver { margin-left: 8px; font-size: 0.75rem; padding: 1px 6px; border-radius: 4px; background: color-mix(in srgb, var(--team) 35%, transparent); color: #fff; }
+.weather-stats { grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: 8px; margin-bottom: 10px; }
+.weather-stats .stat-value { font-size: 1.2rem; white-space: nowrap; }
+.weather-stats .stat { padding: 12px; }
+.telemetry-head { flex-wrap: wrap; align-items: center; }
+.telemetry-pickers { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.driver-select { background: var(--bg-2); color: #fff; border: 1px solid var(--line); border-left: 4px solid var(--team); border-radius: 8px; padding: 7px 10px; font: inherit; font-size: 0.88rem; }
+.lap-compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-bottom: 18px; }
+.lap-card { border: 1px solid var(--line); border-top: 3px solid var(--team); border-radius: 12px; padding: 12px 14px; background: var(--card); }
+.lap-time { font-size: 1.8rem; font-weight: 900; font-variant-numeric: tabular-nums; margin: 4px 0; }
+.lap-sectors { display: flex; flex-wrap: wrap; gap: 10px; font-size: 0.8rem; font-variant-numeric: tabular-nums; }
+.lap-delta { display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 12px 14px; border-radius: 12px; border: 1px dashed var(--line); }
+.tele-charts h3 { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin: 10px 0 2px; }
+@media (max-width: 600px) { .tyre-chart { --code-w: 50px; --stops-w: 26px; } .tyre-code small { display: none; } }

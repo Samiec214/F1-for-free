@@ -1,4 +1,6 @@
+import { lazy, Suspense } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { OPENF1_FIRST_SEASON } from '../api/openf1'
 import { getQualifying, getRaceResults, getSchedule, getSprint } from '../api/f1'
 import type { QualifyingResult, Race, RaceResult } from '../api/types'
 import { DriverAvatar, DriverLink, Empty, ErrorBox, Flag, Loader, PageHeader, PosBadge, Tabs, TeamTag } from '../components/ui'
@@ -7,7 +9,11 @@ import { fmtDate, fmtSession, raceDate, raceSessions, statusPl } from '../lib/fo
 import { teamColor } from '../lib/teams'
 import { raceNamePl } from '../lib/pl'
 
-type Tab = 'wyscig' | 'kwalifikacje' | 'sprint' | 'program'
+type Tab = 'wyscig' | 'kwalifikacje' | 'sprint' | 'strategia' | 'telemetria' | 'program'
+
+// Wykresy z OpenF1 (recharts) ładujemy dopiero po wejściu w zakładkę.
+const Strategy = lazy(() => import('./RaceInsights'))
+const Telemetry = lazy(() => import('./RaceInsights').then((m) => ({ default: m.Telemetry })))
 
 function ResultsTable({ results, sprint }: { results: RaceResult[]; sprint?: boolean }) {
   return (
@@ -155,6 +161,8 @@ export default function RaceDetail() {
   const hasSprint = !!info.Sprint || Number(season) >= 2021
   const results = race.data?.Results ?? []
   const winner = results[0]
+  const hasOpenF1 = Number(season) >= OPENF1_FIRST_SEASON && results.length > 0
+  const insight = tab === 'strategia' || tab === 'telemetria'
 
   return (
     <>
@@ -206,10 +214,32 @@ export default function RaceDetail() {
           { id: 'wyscig', label: 'Wyścig' },
           { id: 'kwalifikacje', label: 'Kwalifikacje' },
           ...(hasSprint && info.Sprint ? [{ id: 'sprint' as Tab, label: 'Sprint' }] : []),
+          ...(hasOpenF1
+            ? [
+                { id: 'strategia' as Tab, label: 'Strategia' },
+                { id: 'telemetria' as Tab, label: 'Telemetria' },
+              ]
+            : []),
           { id: 'program', label: 'Program weekendu' },
         ]}
       />
 
+      {insight && hasOpenF1 && (
+        <Suspense fallback={<Loader />}>
+          {tab === 'strategia' ? (
+            <Strategy season={season} race={info} results={results} />
+          ) : (
+            <Telemetry season={season} race={info} results={results} />
+          )}
+        </Suspense>
+      )}
+      {insight && !hasOpenF1 && !race.loading && (
+        <section className="card">
+          <Empty>Strategia i telemetria są dostępne dla wyścigów od sezonu {OPENF1_FIRST_SEASON}, po ich zakończeniu.</Empty>
+        </section>
+      )}
+
+      {!insight && (
       <section className="card flush">
         {tab === 'wyscig' &&
           (race.loading ? (
@@ -243,6 +273,7 @@ export default function RaceDetail() {
           ))}
         {tab === 'program' && <Schedule race={info} />}
       </section>
+      )}
     </>
   )
 }
