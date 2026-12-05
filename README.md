@@ -31,6 +31,12 @@ npm run build    # wersja produkcyjna w katalogu dist/
 
 `dist/` to statyczne pliki – można je wrzucić na GitHub Pages, Netlify itp. (aplikacja używa adresów z `#`, więc działa z dowolnego katalogu).
 
+### GitHub Pages
+
+Workflow `.github/workflows/deploy.yml` buduje i publikuje aplikację po każdym pushu do `main`.
+Jednorazowo trzeba włączyć Pages: **Settings → Pages → Build and deployment → Source: GitHub Actions**.
+Na darmowym koncie GitHub Pages działa tylko dla repozytoriów publicznych.
+
 ## Technologia
 
 React 19 + TypeScript + Vite, routing `react-router-dom`, wykresy `recharts`. Brak własnego serwera.
