@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { getPhoto, photoNow, photoUrl, type Photo } from '../api/photos'
 import type { Constructor, Driver } from '../api/types'
 import { countryFlag, nationalityFlag } from '../lib/flags'
+import { nationalityPl } from '../lib/pl'
 import { commonsFilePage, teamLogo, teamShort } from '../lib/logos'
 import { teamColor } from '../lib/teams'
 
@@ -45,8 +46,8 @@ export function Flag({ nationality, country, size = 18 }: { nationality?: string
     <img
       className="flag"
       src={src}
-      alt={nationality ?? country ?? ''}
-      title={nationality ?? country}
+      alt={nationality ? nationalityPl(nationality) : (country ?? '')}
+      title={nationality ? nationalityPl(nationality) : country}
       style={{ height: size * 0.7, width: size }}
       loading="lazy"
       onError={(e) => (e.currentTarget.style.display = 'none')}

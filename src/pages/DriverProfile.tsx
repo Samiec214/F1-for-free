@@ -10,6 +10,7 @@ import { useAsync } from '../hooks/useAsync'
 import { driverName, fmtDate, plural, statusPl } from '../lib/format'
 import { mergeSeasons } from '../lib/seasons'
 import { teamColor } from '../lib/teams'
+import { countN, nationalityPl, raceNamePl } from '../lib/pl'
 
 async function load(id: string) {
   const [driver, races] = await Promise.all([getDriver(id), getDriverCareerResults(id)])
@@ -177,11 +178,11 @@ export default function DriverProfile() {
         <PageHeader
           kicker={
             <>
-              <Flag nationality={driver.nationality} size={22} /> {driver.nationality}
+              <Flag nationality={driver.nationality} size={22} /> {nationalityPl(driver.nationality)}
               {driver.dateOfBirth &&
                 (driver.dateOfDeath
-                  ? ` · ur. ${fmtDate(new Date(driver.dateOfBirth), { day: 'numeric', month: 'long', year: 'numeric' })} · zm. ${fmtDate(new Date(driver.dateOfDeath), { day: 'numeric', month: 'long', year: 'numeric' })} (w wieku ${age(driver.dateOfBirth, driver.dateOfDeath)} lat)`
-                  : ` · ur. ${fmtDate(new Date(driver.dateOfBirth), { day: 'numeric', month: 'long', year: 'numeric' })} (${age(driver.dateOfBirth)} lat)`)}
+                  ? ` · ur. ${fmtDate(new Date(driver.dateOfBirth), { day: 'numeric', month: 'long', year: 'numeric' })} · zm. ${fmtDate(new Date(driver.dateOfDeath), { day: 'numeric', month: 'long', year: 'numeric' })} (w wieku ${countN(age(driver.dateOfBirth, driver.dateOfDeath) ?? 0, 'rok', 'lata', 'lat')})`
+                  : ` · ur. ${fmtDate(new Date(driver.dateOfBirth), { day: 'numeric', month: 'long', year: 'numeric' })} (${countN(age(driver.dateOfBirth) ?? 0, 'rok', 'lata', 'lat')})`)}
             </>
           }
           title={driverName(driver)}
@@ -211,7 +212,7 @@ export default function DriverProfile() {
       </div>
       <p className="muted small">
         * Pole position liczone jako start z pierwszego pola.
-        {first && ` Debiut: ${first.race.raceName} ${first.race.season}.`}
+        {first && ` Debiut: ${raceNamePl(first.race.raceName)} ${first.race.season}.`}
         {estimated > 0 &&
           (official.loading
             ? official.attempt > 0
@@ -295,7 +296,7 @@ export default function DriverProfile() {
               <li key={`${race.season}-${race.round}`}>
                 <PosBadge pos={res.positionText} />
                 <Link to={`/${race.season}/wyscig/${race.round}`}>
-                  <Flag country={race.Circuit.Location.country} /> {race.raceName} {race.season}
+                  <Flag country={race.Circuit.Location.country} /> {raceNamePl(race.raceName)} {race.season}
                 </Link>
                 <span className="muted small">
                   {/^\d+$/.test(res.positionText) ? `start P${res.grid}` : statusPl(res.status)}

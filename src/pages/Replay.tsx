@@ -11,6 +11,7 @@ import { setupLive, type LiveSetup } from '../lib/livepos'
 import { buildReplay, stateAt, type ReplayModel } from '../lib/replay'
 import { teamColor } from '../lib/teams'
 import { useCurrentSeason } from '../season'
+import { raceNamePl, raceShortPl } from '../lib/pl'
 
 const SPEEDS = [1, 10, 30, 60, 120]
 const ROW_H = 38
@@ -61,7 +62,7 @@ export function ReplayPicker() {
                 <span className="chip">▶ Odtwórz</span>
               </div>
               <h3>
-                <Flag country={r.Circuit.Location.country} size={22} /> {r.raceName.replace(' Grand Prix', '')}
+                <Flag country={r.Circuit.Location.country} size={22} /> {raceShortPl(r.raceName)}
               </h3>
               <p className="muted small">{r.Circuit.circuitName}</p>
               <p className="race-date">{weekendRange(r)}</p>
@@ -421,7 +422,7 @@ export default function Replay() {
         kicker={`Symulacja · Sezon ${season} · Runda ${round}`}
         title={
           <>
-            <Flag country={race.Circuit.Location.country} size={34} /> {race.raceName}
+            <Flag country={race.Circuit.Location.country} size={34} /> {raceNamePl(race.raceName)}
           </>
         }
       >

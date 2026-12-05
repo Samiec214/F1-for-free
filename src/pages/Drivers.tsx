@@ -5,6 +5,7 @@ import { DriverAvatar, Empty, ErrorBox, Flag, Loader, PageHeader } from '../comp
 import { useAsync } from '../hooks/useAsync'
 import { teamColor } from '../lib/teams'
 import { useCurrentSeason } from '../season'
+import { countN, nationalityPl } from '../lib/pl'
 
 interface Row {
   driver: Driver
@@ -37,9 +38,11 @@ export default function Drivers() {
   return (
     <>
       <PageHeader kicker={`Sezon ${season}`} title="Kierowcy">
-        <p className="muted">{data.length} kierowców · kliknij, aby zobaczyć profil i statystyki kariery</p>
+        {data.length > 0 && (
+          <p className="muted">{countN(data.length, 'kierowca', 'kierowców', 'kierowców')} · kliknij, aby zobaczyć profil i statystyki kariery</p>
+        )}
       </PageHeader>
-      {!data.length && <Empty>Brak listy kierowców dla tego sezonu.</Empty>}
+      {!data.length && <Empty>Skład stawki pojawi się po pierwszym wyścigu sezonu.</Empty>}
       <div className="driver-grid">
         {data.map(({ driver, team, points, position }) => (
           <Link
@@ -54,7 +57,7 @@ export default function Drivers() {
               <span className="muted small">{driver.givenName}</span>
               <h3>{driver.familyName}</h3>
               <div className="small">
-                <Flag nationality={driver.nationality} /> {team?.name ?? driver.nationality}
+                <Flag nationality={driver.nationality} /> {team?.name ?? nationalityPl(driver.nationality)}
               </div>
             </div>
             {points != null && (

@@ -5,6 +5,7 @@ import { DriverAvatar, DriverLink, Empty, ErrorBox, Flag, Loader, PageHeader, Po
 import { useAsync } from '../hooks/useAsync'
 import { fmtDate, fmtSession, raceDate, raceSessions, statusPl } from '../lib/format'
 import { teamColor } from '../lib/teams'
+import { raceNamePl } from '../lib/pl'
 
 type Tab = 'wyscig' | 'kwalifikacje' | 'sprint' | 'program'
 
@@ -172,7 +173,7 @@ export default function RaceDetail() {
         }
         title={
           <>
-            <Flag country={info.Circuit.Location.country} size={34} /> {info.raceName}
+            <Flag country={info.Circuit.Location.country} size={34} /> {raceNamePl(info.raceName)}
           </>
         }
       >

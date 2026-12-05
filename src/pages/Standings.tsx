@@ -55,7 +55,7 @@ export default function Standings() {
         ) : progression && progression.rows.length ? (
           <PointsChart rows={progression.rows} series={progression.series} />
         ) : (
-          <Empty>Brak danych do wykresu.</Empty>
+          <Empty>Wykres pojawi się po pierwszym wyścigu sezonu.</Empty>
         )}
       </section>
 
@@ -66,7 +66,7 @@ export default function Standings() {
           ) : drivers.error ? (
             <ErrorBox error={drivers.error} />
           ) : !list.length ? (
-            <Empty>Brak klasyfikacji dla tego sezonu.</Empty>
+            <Empty>Klasyfikacja pojawi się po pierwszym wyścigu sezonu.</Empty>
           ) : (
             <div className="table-wrap">
               <table className="results">
@@ -112,7 +112,7 @@ export default function Standings() {
         ) : constructors.error ? (
           <ErrorBox error={constructors.error} />
         ) : !cList.length ? (
-          <Empty>Brak klasyfikacji konstruktorów dla tego sezonu.</Empty>
+          <Empty>Klasyfikacja konstruktorów pojawi się po pierwszym wyścigu sezonu.</Empty>
         ) : (
           <>
           <div className="table-wrap">
