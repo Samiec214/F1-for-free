@@ -17,7 +17,7 @@ interface WikiPage {
   langlinks?: { lang: string; title: string }[]
 }
 
-const CACHE_PREFIX = 'f1wiki:v1:'
+const CACHE_PREFIX = 'f1wiki:v2:'
 const TTL = 7 * 24 * 3600 * 1000
 const MAX_PARAGRAPHS = 4
 const memory = new Map<string, Promise<WikiBio | null>>()
@@ -108,21 +108,42 @@ async function fetchBio(src: { lang: string; title: string }): Promise<WikiBio |
   return paragraphs.length ? { lang: 'en', title: base.title, paragraphs, url: articleUrl('en', base.title) } : null
 }
 
-/** Tytuł angielskiego artykułu o kierowcy, gdy nie mamy linku (dane z F1DB go nie zawierają). */
-async function searchTitle(name: string): Promise<string | null> {
-  const params = new URLSearchParams({
+const RACING = /racing driver|Formula One|Formula 1|motor racing|racecar|Grand Prix/i
+
+async function wikiGet<T>(params: Record<string, string>): Promise<T> {
+  const qs = new URLSearchParams({ format: 'json', formatversion: '2', origin: '*', ...params })
+  const res = await fetch(`https://en.wikipedia.org/w/api.php?${qs}`)
+  if (!res.ok) throw new Error(`Wikipedia ${res.status}`)
+  return (await res.json()) as T
+}
+
+/**
+ * Tytuł angielskiego artykułu o kierowcy, gdy nie mamy linku (dane z F1DB go nie zawierają).
+ * Najpierw artykuł o dokładnie tej nazwie (jeśli to nie strona ujednoznaczniająca i mówi o wyścigach),
+ * potem wyszukiwarka – ale tylko wynik, którego tytuł zawiera nazwisko.
+ */
+export async function searchTitle(name: string): Promise<string | null> {
+  const direct = await wikiGet<{ query?: { pages?: (WikiPage & { pageprops?: Record<string, string> })[] } }>({
+    action: 'query',
+    titles: name,
+    redirects: '1',
+    prop: 'extracts|pageprops',
+    exintro: '1',
+    explaintext: '1',
+    exsentences: '3',
+  })
+  const page = direct.query?.pages?.[0]
+  if (page && !page.missing && !page.pageprops?.disambiguation && RACING.test(page.extract ?? '')) return page.title
+
+  const family = name.split(' ').at(-1)!.toLowerCase()
+  const found = await wikiGet<{ query?: { search?: { title: string; snippet: string }[] } }>({
     action: 'query',
     list: 'search',
-    srsearch: `"${name}" Formula One driver`,
-    srlimit: '1',
-    format: 'json',
-    formatversion: '2',
-    origin: '*',
+    srsearch: `${name} racing driver`,
+    srlimit: '5',
   })
-  const res = await fetch(`https://en.wikipedia.org/w/api.php?${params}`)
-  if (!res.ok) throw new Error(`Wikipedia ${res.status}`)
-  const json = (await res.json()) as { query?: { search?: { title: string }[] } }
-  return json.query?.search?.[0]?.title ?? null
+  const hit = found.query?.search?.find((r) => r.title.toLowerCase().includes(family) && RACING.test(r.snippet.replace(/<[^>]+>/g, '')))
+  return hit?.title ?? null
 }
 
 export function getDriverBio(wikiUrl?: string, name?: string): Promise<WikiBio | null> {

@@ -57,3 +57,23 @@ describe('getDriverBio', () => {
     expect(calls).toHaveLength(1)
   })
 })
+
+describe('searchTitle (kierowcy bez linku do Wikipedii)', () => {
+  afterEach(() => vi.unstubAllGlobals())
+  it('strona ujednoznaczniająca → wynik wyszukiwania z nazwiskiem i wyścigami', async () => {
+    const { searchTitle } = await import('../src/api/wiki')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        const u = new URL(url)
+        if (u.searchParams.get('list') === 'search')
+          return new Response(JSON.stringify({ query: { search: [
+            { title: 'Season 1956', snippet: 'Formula One season' },
+            { title: 'George Russell (racing driver)', snippet: 'British <b>racing driver</b>' },
+          ] } }))
+        return new Response(JSON.stringify({ query: { pages: [{ title: 'George Russell', extract: 'George Russell may refer to:', pageprops: { disambiguation: '' } }] } }))
+      }),
+    )
+    expect(await searchTitle('George Russell')).toBe('George Russell (racing driver)')
+  })
+})
