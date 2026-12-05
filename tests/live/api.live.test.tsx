@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import {
+  getDriverCareerResults,
   getDriverSeasonStandings,
   getLaps,
   getPitStops,
@@ -63,7 +64,8 @@ describe('prawdziwe dane z API Jolpica', () => {
   })
 
   it('profil: Hamilton ma 7 tytułów', async () => {
-    const lists = await getDriverSeasonStandings('hamilton')
+    const races = await getDriverCareerResults('hamilton')
+    const lists = await getDriverSeasonStandings('hamilton', races.map((r) => r.season))
     expect(lists.filter((l) => l.DriverStandings?.[0].position === '1')).toHaveLength(7)
   })
 

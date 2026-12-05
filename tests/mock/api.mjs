@@ -21,13 +21,13 @@ export function handle(urlStr){
   if (seg[0]==='drivers'){
     const d = M.drivers.find(x=>x.driverId===seg[1])
     if (seg.length===2) return wrap({DriverTable:{Drivers:[d]}})
-    if (seg[2]==='driverStandings') return wrap({StandingsTable:{StandingsLists:[2023,2024,2025].map(s=>({season:String(s),round:'11',DriverStandings:[standings(s).D.find(x=>x.Driver.driverId===d.driverId)]}))}},3)
     if (seg[2]==='results'){ const rows=[]; for(const s of [2023,2024,2025]) for(const r of done(s)) rows.push({...r, Results:[M.results(s,r.round).find(x=>x.Driver.driverId===d.driverId)]}); const pg = paginate(rows,limit,offset); return wrap({RaceTable:{Races:pg}}, rows.length) }
   }
   const s = seg[0]
   if (seg.length===1) return wrap({RaceTable:{Races:sched(s)}}, 11)
   if (seg[1]==='driverStandings') return wrap({StandingsTable:{StandingsLists:[{season:s,round:String(done(s).length),DriverStandings:standings(s).D}]}})
   if (seg[1]==='constructorStandings') return wrap({StandingsTable:{StandingsLists:[{season:s,round:String(done(s).length),ConstructorStandings:standings(s).C}]}})
+  if (seg[1]==='drivers' && seg[3]==='driverStandings') return wrap({StandingsTable:{StandingsLists:[{season:s,round:String(done(s).length),DriverStandings:[standings(s).D.find(x=>x.Driver.driverId===seg[2])]}]}})
   if (seg[1]==='drivers') return wrap({DriverTable:{Drivers:M.drivers}})
   if (seg[1]==='results' || seg[1]==='sprint'){
     const sp = seg[1]==='sprint'; const rows=[]

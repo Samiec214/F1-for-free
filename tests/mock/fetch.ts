@@ -10,6 +10,9 @@ export function mockApi() {
     vi.fn(async (url: string) => {
       calls.push(url)
       if (url.includes('openf1')) return new Response('not found', { status: 404 })
+      // Jolpica od grudnia 2026 odrzuca klasyfikację kierowcy bez sezonu
+      if (/\/f1\/drivers\/[^/]+\/driverStandings/.test(url))
+        return new Response(JSON.stringify({ detail: "Bad Request: Missing one of the required parameters ['season_year']." }), { status: 400 })
       if (url.includes('wikipedia.org')) return new Response(JSON.stringify(wiki(url)), { status: 200 })
       return new Response(JSON.stringify(handle(url)), { status: 200, headers: { 'content-type': 'application/json' } })
     }),

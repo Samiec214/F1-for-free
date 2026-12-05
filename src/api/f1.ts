@@ -95,9 +95,20 @@ export async function getDriverCareerResults(driverId: string): Promise<Race[]> 
   return mergeRaces(await apiAll(`/drivers/${driverId}/results`), 'Results')
 }
 
-export async function getDriverSeasonStandings(driverId: string): Promise<StandingsList[]> {
-  const data = await api(`/drivers/${driverId}/driverStandings`, { limit: 100 })
-  return data.StandingsTable?.StandingsLists ?? []
+/**
+ * Końcowa klasyfikacja kierowcy w każdym z podanych sezonów.
+ * Jolpica nie obsługuje już `/drivers/{id}/driverStandings` bez sezonu (400),
+ * więc pytamy osobno o każdy sezon – stare sezony trafiają do cache na 30 dni.
+ */
+export async function getDriverSeasonStandings(driverId: string, seasons: string[]): Promise<StandingsList[]> {
+  const unique = [...new Set(seasons)].sort()
+  const lists = await Promise.all(
+    unique.map(async (season) => {
+      const data = await api(`/${season}/drivers/${driverId}/driverStandings`)
+      return data.StandingsTable?.StandingsLists?.[0]
+    }),
+  )
+  return lists.filter((l): l is StandingsList => !!l?.DriverStandings?.length)
 }
 
 export async function getLaps(
