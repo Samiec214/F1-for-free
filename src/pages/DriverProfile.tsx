@@ -9,11 +9,11 @@ import { driverName, fmtDate, plural, statusPl } from '../lib/format'
 import { teamColor } from '../lib/teams'
 
 async function load(id: string) {
-  const [driver, races, seasons] = await Promise.all([
-    getDriver(id),
-    getDriverCareerResults(id),
-    getDriverSeasonStandings(id),
-  ])
+  const [driver, races] = await Promise.all([getDriver(id), getDriverCareerResults(id)])
+  const seasons = await getDriverSeasonStandings(
+    id,
+    races.map((r) => r.season),
+  )
   return { driver, races, seasons }
 }
 
