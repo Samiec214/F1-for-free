@@ -5,6 +5,7 @@ import { DriverAvatar, DriverLink, ErrorBox, Flag, Loader, PosBadge, TeamBadge, 
 import { useAsync, useNow } from '../hooks/useAsync'
 import { fmtSession, raceDate, raceSessions, statusPl, weekendRange } from '../lib/format'
 import { teamColor } from '../lib/teams'
+import { countN, raceNamePl } from '../lib/pl'
 
 async function loadHome() {
   const schedule = await getSchedule('current')
@@ -68,7 +69,7 @@ export default function Home() {
             <div className="kicker">
               Następny weekend · Runda {next.round} · Sezon {next.season}
             </div>
-            <h1>{next.raceName}</h1>
+            <h1>{raceNamePl(next.raceName)}</h1>
             <p className="hero-sub">
               <Flag country={next.Circuit.Location.country} size={22} /> {next.Circuit.circuitName},{' '}
               {next.Circuit.Location.locality} · {weekendRange(next)}
@@ -100,7 +101,7 @@ export default function Home() {
         )}
         <div className="season-progress">
           <span>
-            Sezon {season}: {done}/{schedule.length} rund
+            Sezon {season}: {done}/{countN(schedule.length, 'runda', 'rundy', 'rund')}
           </span>
           <div className="bar">
             <div style={{ width: `${(done / Math.max(1, schedule.length)) * 100}%` }} />
@@ -116,7 +117,7 @@ export default function Home() {
               <Link to={`/${last.season}/wyscig/${last.round}`}>Pełne wyniki →</Link>
             </div>
             <p className="muted">
-              <Flag country={last.Circuit.Location.country} /> {last.raceName} · {weekendRange(last)}
+              <Flag country={last.Circuit.Location.country} /> {raceNamePl(last.raceName)} · {weekendRange(last)}
             </p>
             <div className="podium">
               {[1, 0, 2].map((i) => {
@@ -127,7 +128,7 @@ export default function Home() {
                     <DriverAvatar driver={r.Driver} team={r.Constructor} size={i === 0 ? 64 : 52} number={r.number} />
                     <DriverLink driver={r.Driver} short />
                     <span className="muted small">{r.Constructor.name}</span>
-                    <span className="small">{i === 0 ? r.Time?.time ?? statusPl(r.status) : r.Time?.time ?? statusPl(r.status)}</span>
+                    <span className="small">{r.Time?.time ?? statusPl(r.status)}</span>
                     <div className="step">{i + 1}</div>
                   </div>
                 )

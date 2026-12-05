@@ -4,12 +4,14 @@ import { getMeta } from '../api/local'
 import { ErrorBox, Flag, Loader, PageHeader } from '../components/ui'
 import { useAsync, useNow } from '../hooks/useAsync'
 import { fmtSession, raceDate, raceSessions, weekendRange } from '../lib/format'
+import { countN, raceShortPl } from '../lib/pl'
 
 export default function Calendar() {
   const { season = '' } = useParams()
   const { data, error, loading } = useAsync(() => getSchedule(season), [season])
   const { data: meta } = useAsync(() => getMeta().catch(() => null), [])
   const note = meta?.upcoming?.[season]
+  const sprints = data?.filter((r) => r.Sprint).length ?? 0
   const now = useNow(60000)
   if (loading) return <Loader />
   if (error || !data) return <ErrorBox error={error} />
@@ -19,7 +21,8 @@ export default function Calendar() {
     <>
       <PageHeader kicker={`Sezon ${season}`} title="Kalendarz">
         <p className="muted">
-          {data.length} rund · {data.filter((r) => r.Sprint).length} weekendów ze sprintem
+          {countN(data.length, 'runda', 'rundy', 'rund')}
+          {sprints > 0 && ` · ${countN(sprints, 'weekend', 'weekendy', 'weekendów')} ze sprintem`}
         </p>
         {note && <p className="notice small">{note}</p>}
       </PageHeader>
@@ -40,7 +43,7 @@ export default function Calendar() {
                 {done && <span className="chip ghost">Wyniki</span>}
               </div>
               <h3>
-                <Flag country={r.Circuit.Location.country} size={22} /> {r.raceName.replace(' Grand Prix', '')}
+                <Flag country={r.Circuit.Location.country} size={22} /> {raceShortPl(r.raceName)}
               </h3>
               <p className="muted small">
                 {r.Circuit.circuitName}
