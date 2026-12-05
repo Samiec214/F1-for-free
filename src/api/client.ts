@@ -1,0 +1,121 @@
+import type { MRData } from './types'
+
+/**
+ * Publiczne, darmowe API z wynikami F1 (Jolpica – następca Ergast).
+ * https://github.com/jolpica/jolpica-f1
+ * Limity: ~4 zapytania/s, ~500 zapytań/godz. – dlatego kolejkujemy i cache'ujemy.
+ */
+export const API_BASE = 'https://api.jolpi.ca/ergast/f1'
+
+const MIN_GAP_MS = 280
+const CACHE_PREFIX = 'f1cache:v1:'
+const memory = new Map<string, Promise<MRData>>()
+
+let lastRequestAt = 0
+let chain: Promise<unknown> = Promise.resolve()
+
+function sleep(ms: number) {
+  return new Promise((r) => setTimeout(r, ms))
+}
+
+/** Prosta kolejka – zapytania idą jedno po drugim z odstępem MIN_GAP_MS. */
+function schedule<T>(task: () => Promise<T>): Promise<T> {
+  const run = chain.then(async () => {
+    const wait = lastRequestAt + MIN_GAP_MS - Date.now()
+    if (wait > 0) await sleep(wait)
+    lastRequestAt = Date.now()
+    return task()
+  })
+  chain = run.catch(() => undefined)
+  return run
+}
+
+function currentYear() {
+  return new Date().getFullYear()
+}
+
+/** Jak długo trzymać odpowiedź w cache (ms). Stare sezony się nie zmieniają. */
+function ttlFor(path: string): number {
+  const m = path.match(/^\/(\d{4})/)
+  if (m && Number(m[1]) < currentYear() - 1) return 1000 * 60 * 60 * 24 * 30
+  if (path.startsWith('/drivers/') || path.startsWith('/seasons')) return 1000 * 60 * 60 * 12
+  return 1000 * 60 * 10
+}
+
+function readCache(key: string): MRData | null {
+  try {
+    const raw = localStorage.getItem(CACHE_PREFIX + key)
+    if (!raw) return null
+    const { at, ttl, data } = JSON.parse(raw)
+    if (Date.now() - at > ttl) return null
+    return data as MRData
+  } catch {
+    return null
+  }
+}
+
+function writeCache(key: string, data: MRData, ttl: number) {
+  const payload = JSON.stringify({ at: Date.now(), ttl, data })
+  try {
+    localStorage.setItem(CACHE_PREFIX + key, payload)
+  } catch {
+    // Pełny localStorage – czyścimy nasz cache i próbujemy raz jeszcze.
+    try {
+      Object.keys(localStorage)
+        .filter((k) => k.startsWith(CACHE_PREFIX))
+        .forEach((k) => localStorage.removeItem(k))
+      localStorage.setItem(CACHE_PREFIX + key, payload)
+    } catch {
+      /* trudno – działamy bez cache */
+    }
+  }
+}
+
+async function doFetch(url: string, attempt = 0): Promise<MRData> {
+  const res = await schedule(() => fetch(url))
+  if (res.status === 429 && attempt < 4) {
+    await sleep(1500 * (attempt + 1))
+    return doFetch(url, attempt + 1)
+  }
+  if (!res.ok) throw new Error(`Błąd API (${res.status})`)
+  const json = await res.json()
+  return json.MRData as MRData
+}
+
+/** Pobiera ścieżkę, np. "/2024/5/results" (bez .json). */
+export function api(path: string, params: Record<string, string | number> = {}): Promise<MRData> {
+  const qs = new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)])).toString()
+  const key = path + (qs ? `?${qs}` : '')
+  const hit = memory.get(key)
+  if (hit) return hit
+  const cached = readCache(key)
+  if (cached) {
+    const p = Promise.resolve(cached)
+    memory.set(key, p)
+    return p
+  }
+  const p = doFetch(`${API_BASE}${path}.json${qs ? `?${qs}` : ''}`).then((data) => {
+    writeCache(key, data, ttlFor(path))
+    return data
+  })
+  memory.set(key, p)
+  p.catch(() => memory.delete(key))
+  return p
+}
+
+/** Pobiera wszystkie strony wyników (API zwraca max 100 rekordów na raz). */
+export async function apiAll(
+  path: string,
+  onProgress?: (done: number, total: number) => void,
+): Promise<MRData[]> {
+  const limit = 100
+  const first = await api(path, { limit, offset: 0 })
+  const total = Number(first.total)
+  const pages = [first]
+  onProgress?.(Math.min(limit, total), total)
+  for (let offset = limit; offset < total; offset += limit) {
+    pages.push(await api(path, { limit, offset }))
+    onProgress?.(Math.min(offset + limit, total), total)
+  }
+  return pages
+}
