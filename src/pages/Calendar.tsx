@@ -1,7 +1,7 @@
 import { Link, useParams } from 'react-router-dom'
 import { getSchedule } from '../api/f1'
 import { getMeta } from '../api/local'
-import { ErrorBox, Flag, Loader, PageHeader } from '../components/ui'
+import { Empty, ErrorBox, Flag, Loader, PageHeader } from '../components/ui'
 import { useAsync, useNow } from '../hooks/useAsync'
 import { fmtSession, raceDate, raceSessions, weekendRange } from '../lib/format'
 import { countN, raceShortPl } from '../lib/pl'
@@ -21,11 +21,12 @@ export default function Calendar() {
     <>
       <PageHeader kicker={`Sezon ${season}`} title="Kalendarz">
         <p className="muted">
-          {countN(data.length, 'runda', 'rundy', 'rund')}
+          {data.length > 0 && countN(data.length, 'runda', 'rundy', 'rund')}
           {sprints > 0 && ` · ${countN(sprints, 'weekend', 'weekendy', 'weekendów')} ze sprintem`}
         </p>
         {note && <p className="notice small">{note}</p>}
       </PageHeader>
+      {!data.length && <Empty>Kalendarz na ten sezon nie został jeszcze ogłoszony.</Empty>}
       <div className="calendar">
         {data.map((r, i) => {
           const done = nextIdx === -1 || i < nextIdx
