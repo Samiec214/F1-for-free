@@ -1,0 +1,193 @@
+import { Link, useParams } from 'react-router-dom'
+import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { getDriver, getDriverCareerResults, getDriverSeasonStandings } from '../api/f1'
+import type { Constructor } from '../api/types'
+import { DriverAvatar, Empty, ErrorBox, Flag, Loader, PageHeader, PosBadge, Stat, TeamTag } from '../components/ui'
+import { useAsync } from '../hooks/useAsync'
+import { driverName, fmtDate, plural, statusPl } from '../lib/format'
+import { teamColor } from '../lib/teams'
+
+async function load(id: string) {
+  const [driver, races, seasons] = await Promise.all([
+    getDriver(id),
+    getDriverCareerResults(id),
+    getDriverSeasonStandings(id),
+  ])
+  return { driver, races, seasons }
+}
+
+function age(dob?: string) {
+  if (!dob) return null
+  const d = new Date(dob)
+  const now = new Date()
+  let a = now.getFullYear() - d.getFullYear()
+  if (now < new Date(now.getFullYear(), d.getMonth(), d.getDate())) a--
+  return a
+}
+
+export default function DriverProfile() {
+  const { driverId = '' } = useParams()
+  const { data, error, loading } = useAsync(() => load(driverId), [driverId])
+  if (loading) return <Loader label="Zbieram całą karierę kierowcy…" />
+  if (error || !data) return <ErrorBox error={error} />
+  const { driver, races, seasons } = data
+  if (!driver) return <Empty>Nie znaleziono kierowcy.</Empty>
+
+  const results = races.flatMap((r) => (r.Results ?? []).map((res) => ({ race: r, res })))
+  const starts = results.length
+  const wins = results.filter((x) => x.res.position === '1').length
+  const podiums = results.filter((x) => Number(x.res.position) <= 3).length
+  const poles = results.filter((x) => x.res.grid === '1').length
+  const fastest = results.filter((x) => x.res.FastestLap?.rank === '1').length
+  const points = seasons.reduce((s, l) => s + Number(l.DriverStandings?.[0]?.points ?? 0), 0)
+  const titles = seasons.filter((l) => l.DriverStandings?.[0]?.position === '1')
+  const best = results.reduce((b, x) => Math.min(b, Number(x.res.position) || 99), 99)
+  const latestTeam: Constructor | undefined = results.at(-1)?.res.Constructor
+  const teams = [...new Map(results.map((x) => [x.res.Constructor.constructorId, x.res.Constructor])).values()]
+  const first = results[0]
+  const recent = results.slice(-10).reverse()
+
+  const chart = seasons.map((l) => {
+    const s = l.DriverStandings?.[0]
+    return {
+      season: l.season,
+      points: Number(s?.points ?? 0),
+      position: s?.positionText,
+      color: teamColor(s?.Constructors.at(-1)?.constructorId),
+    }
+  })
+
+  return (
+    <>
+      <div className="profile-hero" style={{ ['--team' as string]: teamColor(latestTeam?.constructorId) }}>
+        <div className="profile-number">{driver.permanentNumber ?? ''}</div>
+        <DriverAvatar driver={driver} team={latestTeam} size={110} />
+        <PageHeader
+          kicker={
+            <>
+              <Flag nationality={driver.nationality} size={22} /> {driver.nationality}
+              {driver.dateOfBirth && ` · ur. ${fmtDate(new Date(driver.dateOfBirth), { day: 'numeric', month: 'long', year: 'numeric' })} (${age(driver.dateOfBirth)} lat)`}
+            </>
+          }
+          title={driverName(driver)}
+        >
+          <div className="team-list">
+            {teams.map((t) => (
+              <TeamTag key={t.constructorId} team={t} />
+            ))}
+          </div>
+          {titles.length > 0 && (
+            <div className="titles">
+              🏆 {titles.length}× mistrz świata ({titles.map((t) => t.season).join(', ')})
+            </div>
+          )}
+        </PageHeader>
+      </div>
+
+      <div className="stats-row">
+        <Stat label="Starty" value={starts} />
+        <Stat label="Zwycięstwa" value={wins} accent />
+        <Stat label="Podia" value={podiums} />
+        <Stat label="Pole position*" value={poles} />
+        <Stat label="Najszybsze okrążenia" value={fastest} />
+        <Stat label="Punkty" value={Math.round(points * 10) / 10} />
+        <Stat label="Najlepszy wynik" value={best === 99 ? '–' : `P${best}`} />
+        <Stat label={plural(seasons.length, 'Sezon', 'Sezony', 'Sezonów')} value={seasons.length} />
+      </div>
+      <p className="muted small">
+        * Pole position liczone jako start z pierwszego pola.
+        {first && ` Debiut: ${first.race.raceName} ${first.race.season}.`}
+      </p>
+
+      {chart.length > 1 && (
+        <section className="card">
+          <div className="card-head">
+            <h2>Punkty w każdym sezonie</h2>
+            <span className="muted small">Kolor = zespół</span>
+          </div>
+          <ResponsiveContainer width="100%" height={260}>
+            <BarChart data={chart} margin={{ top: 10, right: 8, left: -16, bottom: 0 }}>
+              <CartesianGrid stroke="rgba(255,255,255,0.06)" vertical={false} />
+              <XAxis dataKey="season" stroke="#7d828c" tickLine={false} fontSize={12} />
+              <YAxis stroke="#7d828c" tickLine={false} axisLine={false} fontSize={12} />
+              <Tooltip
+                cursor={{ fill: 'rgba(255,255,255,0.04)' }}
+                contentStyle={{ background: '#15161c', border: '1px solid #2a2c35', borderRadius: 10 }}
+                formatter={(v, _n, p) => [`${v} pkt · P${p.payload.position}`, 'Sezon']}
+              />
+              <Bar dataKey="points" radius={[6, 6, 0, 0]} maxBarSize={56}>
+                {chart.map((c) => (
+                  <Cell key={c.season} fill={c.color} />
+                ))}
+              </Bar>
+            </BarChart>
+          </ResponsiveContainer>
+        </section>
+      )}
+
+      <div className="grid-2">
+        <section className="card flush">
+          <div className="card-head pad">
+            <h2>Sezon po sezonie</h2>
+          </div>
+          <div className="table-wrap">
+            <table className="results">
+              <thead>
+                <tr>
+                  <th>Sezon</th>
+                  <th>Zespół</th>
+                  <th className="num">Poz.</th>
+                  <th className="num">Wygr.</th>
+                  <th className="num">Pkt</th>
+                </tr>
+              </thead>
+              <tbody>
+                {[...seasons].reverse().map((l) => {
+                  const s = l.DriverStandings?.[0]
+                  return (
+                    <tr key={l.season} style={{ ['--team' as string]: teamColor(s?.Constructors.at(-1)?.constructorId) }}>
+                      <td>
+                        <Link to={`/${l.season}/klasyfikacja`}>{l.season}</Link>
+                      </td>
+                      <td>{s?.Constructors.map((c) => <TeamTag key={c.constructorId} team={c} />)}</td>
+                      <td className="num">{s && <PosBadge pos={s.positionText} />}</td>
+                      <td className="num">{s?.wins}</td>
+                      <td className="num">
+                        <b>{s?.points}</b>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section className="card flush">
+          <div className="card-head pad">
+            <h2>Ostatnie wyścigi</h2>
+          </div>
+          <ul className="recent">
+            {recent.map(({ race, res }) => (
+              <li key={`${race.season}-${race.round}`}>
+                <PosBadge pos={res.positionText} />
+                <Link to={`/${race.season}/wyscig/${race.round}`}>
+                  <Flag country={race.Circuit.Location.country} /> {race.raceName} {race.season}
+                </Link>
+                <span className="muted small">
+                  {/^\d+$/.test(res.positionText) ? `start P${res.grid}` : statusPl(res.status)}
+                </span>
+                <b>{res.points} pkt</b>
+              </li>
+            ))}
+          </ul>
+        </section>
+      </div>
+      {driver.url && (
+        <p className="muted small">
+          Więcej: <a href={driver.url} target="_blank" rel="noreferrer">Wikipedia</a>
+        </p>
+      )}
+    </>
+  )
+}

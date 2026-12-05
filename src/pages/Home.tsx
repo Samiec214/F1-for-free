@@ -1,0 +1,182 @@
+import { Link } from 'react-router-dom'
+import { getConstructorStandings, getDriverStandings, getLastRace, getSchedule } from '../api/f1'
+import type { Race } from '../api/types'
+import { DriverAvatar, DriverLink, ErrorBox, Flag, Loader, PosBadge, TeamTag } from '../components/ui'
+import { useAsync, useNow } from '../hooks/useAsync'
+import { fmtDateTime, raceDate, raceSessions, statusPl, weekendRange } from '../lib/format'
+import { teamColor } from '../lib/teams'
+
+async function loadHome() {
+  const schedule = await getSchedule('current')
+  const season = schedule[0]?.season ?? String(new Date().getFullYear())
+  const now = Date.now()
+  let next: Race | undefined = schedule.find((r) => raceDate(r).getTime() + 3 * 3600e3 > now)
+  if (!next) {
+    const nextSeason = await getSchedule(String(Number(season) + 1)).catch(() => [])
+    next = nextSeason.find((r) => raceDate(r).getTime() > now)
+  }
+  const [last, drivers, constructors] = await Promise.all([
+    getLastRace().catch(() => null),
+    getDriverStandings(season).catch(() => null),
+    getConstructorStandings(season).catch(() => []),
+  ])
+  return { season, schedule, next, last, drivers: drivers?.DriverStandings ?? [], constructors }
+}
+
+function Countdown({ target }: { target: Date }) {
+  const now = useNow(1000)
+  const diff = Math.max(0, target.getTime() - now)
+  const d = Math.floor(diff / 86400e3)
+  const h = Math.floor((diff % 86400e3) / 3600e3)
+  const m = Math.floor((diff % 3600e3) / 60e3)
+  const s = Math.floor((diff % 60e3) / 1000)
+  if (diff === 0) return <div className="countdown live">Trwa teraz</div>
+  return (
+    <div className="countdown">
+      {[
+        [d, 'dni'],
+        [h, 'godz'],
+        [m, 'min'],
+        [s, 'sek'],
+      ].map(([v, l]) => (
+        <div key={l as string}>
+          <b>{String(v).padStart(2, '0')}</b>
+          <span>{l}</span>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+export default function Home() {
+  const { data, error, loading } = useAsync(loadHome, [])
+  const now = useNow(30000)
+  if (loading) return <Loader />
+  if (error || !data) return <ErrorBox error={error} />
+  const { season, schedule, next, last, drivers, constructors } = data
+  const done = schedule.filter((r) => raceDate(r).getTime() < now).length
+  const nextSession = next ? raceSessions(next).find((s) => s.date && s.date.getTime() > now) : undefined
+  const maxPts = Number(drivers[0]?.points ?? 1) || 1
+  const maxCPts = Number(constructors[0]?.points ?? 1) || 1
+
+  return (
+    <div className="home">
+      <section className="hero">
+        <div className="hero-bg" />
+        {next ? (
+          <div className="hero-content">
+            <div className="kicker">
+              Następny weekend · Runda {next.round} · Sezon {next.season}
+            </div>
+            <h1>{next.raceName}</h1>
+            <p className="hero-sub">
+              <Flag country={next.Circuit.Location.country} size={22} /> {next.Circuit.circuitName},{' '}
+              {next.Circuit.Location.locality} · {weekendRange(next)}
+            </p>
+            <Countdown target={nextSession?.date ?? raceDate(next)} />
+            <p className="muted small">
+              {nextSession ? `Do: ${nextSession.label} · ${fmtDateTime(nextSession.date)}` : ''}
+            </p>
+            <div className="hero-actions">
+              <Link className="btn primary" to={`/${next.season}/wyscig/${next.round}?tab=program`}>
+                Program weekendu
+              </Link>
+              <Link className="btn" to={`/${next.season}/kalendarz`}>
+                Cały kalendarz
+              </Link>
+            </div>
+          </div>
+        ) : (
+          <div className="hero-content">
+            <div className="kicker">Sezon {season}</div>
+            <h1>Sezon zakończony</h1>
+            <p className="hero-sub">Kalendarz kolejnego sezonu pojawi się, gdy zostanie opublikowany.</p>
+            <div className="hero-actions">
+              <Link className="btn primary" to={`/${season}/klasyfikacja`}>
+                Końcowa klasyfikacja
+              </Link>
+            </div>
+          </div>
+        )}
+        <div className="season-progress">
+          <span>
+            Sezon {season}: {done}/{schedule.length} rund
+          </span>
+          <div className="bar">
+            <div style={{ width: `${(done / Math.max(1, schedule.length)) * 100}%` }} />
+          </div>
+        </div>
+      </section>
+
+      <div className="grid-2">
+        {last && last.Results && (
+          <section className="card">
+            <div className="card-head">
+              <h2>Ostatni wyścig</h2>
+              <Link to={`/${last.season}/wyscig/${last.round}`}>Pełne wyniki →</Link>
+            </div>
+            <p className="muted">
+              <Flag country={last.Circuit.Location.country} /> {last.raceName} · {weekendRange(last)}
+            </p>
+            <div className="podium">
+              {[1, 0, 2].map((i) => {
+                const r = last.Results![i]
+                if (!r) return null
+                return (
+                  <div key={i} className={`podium-step p${i + 1}`} style={{ ['--team' as string]: teamColor(r.Constructor.constructorId) }}>
+                    <DriverAvatar driver={r.Driver} team={r.Constructor} size={i === 0 ? 64 : 52} />
+                    <DriverLink driver={r.Driver} short />
+                    <span className="muted small">{r.Constructor.name}</span>
+                    <span className="small">{i === 0 ? r.Time?.time ?? statusPl(r.status) : r.Time?.time ?? statusPl(r.status)}</span>
+                    <div className="step">{i + 1}</div>
+                  </div>
+                )
+              })}
+            </div>
+            <div className="hero-actions">
+              <Link className="btn" to={`/symulacja/${last.season}/${last.round}`}>
+                ▶ Odtwórz ten wyścig
+              </Link>
+            </div>
+          </section>
+        )}
+
+        <section className="card">
+          <div className="card-head">
+            <h2>Kierowcy</h2>
+            <Link to={`/${season}/klasyfikacja`}>Klasyfikacja →</Link>
+          </div>
+          <ol className="mini-standings">
+            {drivers.slice(0, 6).map((d) => (
+              <li key={d.Driver.driverId} style={{ ['--team' as string]: teamColor(d.Constructors[0]?.constructorId) }}>
+                <PosBadge pos={d.positionText} />
+                <DriverLink driver={d.Driver} short />
+                <div className="bar-wrap">
+                  <div className="bar-fill" style={{ width: `${(Number(d.points) / maxPts) * 100}%` }} />
+                </div>
+                <b>{d.points}</b>
+              </li>
+            ))}
+            {!drivers.length && <li className="muted">Brak klasyfikacji – sezon jeszcze się nie zaczął.</li>}
+          </ol>
+
+          <div className="card-head" style={{ marginTop: 24 }}>
+            <h2>Konstruktorzy</h2>
+          </div>
+          <ol className="mini-standings">
+            {constructors.slice(0, 5).map((c) => (
+              <li key={c.Constructor.constructorId} style={{ ['--team' as string]: teamColor(c.Constructor.constructorId) }}>
+                <PosBadge pos={c.positionText} />
+                <TeamTag team={c.Constructor} />
+                <div className="bar-wrap">
+                  <div className="bar-fill" style={{ width: `${(Number(c.points) / maxCPts) * 100}%` }} />
+                </div>
+                <b>{c.points}</b>
+              </li>
+            ))}
+          </ol>
+        </section>
+      </div>
+    </div>
+  )
+}

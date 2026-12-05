@@ -1,0 +1,146 @@
+import type { ReactNode } from 'react'
+import { Link } from 'react-router-dom'
+import type { Constructor, Driver } from '../api/types'
+import { countryFlag, nationalityFlag } from '../lib/flags'
+import { teamColor } from '../lib/teams'
+
+export function Loader({ label = 'Ładowanie danych…', progress }: { label?: string; progress?: number }) {
+  return (
+    <div className="loader">
+      <div className="loader-lights">
+        {[0, 1, 2, 3, 4].map((i) => (
+          <span key={i} style={{ animationDelay: `${i * 0.18}s` }} />
+        ))}
+      </div>
+      <p>{label}</p>
+      {progress != null && (
+        <div className="progress">
+          <div style={{ width: `${Math.round(progress * 100)}%` }} />
+        </div>
+      )}
+    </div>
+  )
+}
+
+export function ErrorBox({ error }: { error?: Error }) {
+  return (
+    <div className="error-box">
+      <strong>Nie udało się pobrać danych.</strong>
+      <p>{error?.message ?? 'Spróbuj ponownie za chwilę.'}</p>
+      <p className="muted">Publiczne API ma limity zapytań – odśwież stronę za kilkanaście sekund.</p>
+    </div>
+  )
+}
+
+export function Empty({ children }: { children: ReactNode }) {
+  return <div className="empty">{children}</div>
+}
+
+export function Flag({ nationality, country, size = 18 }: { nationality?: string; country?: string; size?: number }) {
+  const src = nationality ? nationalityFlag(nationality) : countryFlag(country)
+  if (!src) return null
+  return (
+    <img
+      className="flag"
+      src={src}
+      alt={nationality ?? country ?? ''}
+      title={nationality ?? country}
+      style={{ height: size * 0.7, width: size }}
+      loading="lazy"
+      onError={(e) => (e.currentTarget.style.display = 'none')}
+    />
+  )
+}
+
+export function TeamTag({ team }: { team?: Constructor }) {
+  if (!team) return null
+  return (
+    <span className="team-tag" style={{ ['--team' as string]: teamColor(team.constructorId) }}>
+      <i />
+      {team.name}
+    </span>
+  )
+}
+
+export function DriverAvatar({ driver, team, size = 44 }: { driver: Driver; team?: Constructor; size?: number }) {
+  const color = teamColor(team?.constructorId)
+  const initials = (driver.code ?? `${driver.givenName[0]}${driver.familyName.slice(0, 2)}`).toUpperCase()
+  return (
+    <div
+      className="avatar"
+      style={{ ['--team' as string]: color, width: size, height: size, fontSize: size * 0.3 }}
+      aria-hidden
+    >
+      <span>{initials}</span>
+      {driver.permanentNumber && <em>{driver.permanentNumber}</em>}
+    </div>
+  )
+}
+
+export function DriverLink({ driver, short }: { driver: Driver; short?: boolean }) {
+  return (
+    <Link className="driver-link" to={`/kierowca/${driver.driverId}`}>
+      {short ? (
+        <>
+          <span className="given">{driver.givenName}</span> <strong>{driver.familyName}</strong>
+        </>
+      ) : (
+        <>
+          {driver.givenName} <strong>{driver.familyName}</strong>
+        </>
+      )}
+    </Link>
+  )
+}
+
+export function Tabs<T extends string>({
+  tabs,
+  value,
+  onChange,
+}: {
+  tabs: { id: T; label: string; disabled?: boolean }[]
+  value: T
+  onChange: (id: T) => void
+}) {
+  return (
+    <div className="tabs" role="tablist">
+      {tabs.map((t) => (
+        <button
+          key={t.id}
+          role="tab"
+          aria-selected={t.id === value}
+          disabled={t.disabled}
+          className={t.id === value ? 'active' : ''}
+          onClick={() => onChange(t.id)}
+        >
+          {t.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+export function PageHeader({ kicker, title, children }: { kicker?: ReactNode; title: ReactNode; children?: ReactNode }) {
+  return (
+    <header className="page-header">
+      {kicker && <div className="kicker">{kicker}</div>}
+      <h1>{title}</h1>
+      {children}
+    </header>
+  )
+}
+
+export function Stat({ label, value, accent }: { label: string; value: ReactNode; accent?: boolean }) {
+  return (
+    <div className={`stat ${accent ? 'accent' : ''}`}>
+      <div className="stat-value">{value}</div>
+      <div className="stat-label">{label}</div>
+    </div>
+  )
+}
+
+export function PosBadge({ pos }: { pos: string }) {
+  const n = Number(pos)
+  const cls = n === 1 ? 'gold' : n === 2 ? 'silver' : n === 3 ? 'bronze' : ''
+  return <span className={`pos ${cls}`}>{pos}</span>
+}
