@@ -29,8 +29,6 @@ jobs:
       - run: npm ci
       - name: Dane z F1DB (1950–dziś) jako pliki statyczne
         run: python3 scripts/build_data.py
-      - name: Zdjęcia kierowców z Wikimedia Commons
-        run: python3 scripts/build_photos.py
       - run: npm run build
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { loadPhotos, photoNow, photoUrl, type Photo } from '../api/photos'
+import { getPhoto, photoNow, photoUrl, type Photo } from '../api/photos'
 import type { Constructor, Driver } from '../api/types'
 import { countryFlag, nationalityFlag } from '../lib/flags'
 import { teamColor } from '../lib/teams'
@@ -70,15 +70,15 @@ export function TeamTag({ team }: { team?: Constructor }) {
 export function DriverAvatar({ driver, team, size = 44, number }: { driver: Driver; team?: Constructor; size?: number; number?: string }) {
   const color = teamColor(team?.constructorId)
   const initials = (driver.code ?? `${driver.givenName[0]}${driver.familyName.slice(0, 2)}`).toUpperCase()
-  const [photo, setPhoto] = useState<Photo | undefined>(() => photoNow(driver.driverId))
+  const [photo, setPhoto] = useState<Photo | null | undefined>(() => photoNow(driver.driverId))
   const [broken, setBroken] = useState(false)
   useEffect(() => {
     let alive = true
-    loadPhotos().then((m) => alive && setPhoto(m[driver.driverId]))
+    getPhoto(driver.driverId, `${driver.givenName} ${driver.familyName}`).then((p) => alive && setPhoto(p))
     return () => {
       alive = false
     }
-  }, [driver.driverId])
+  }, [driver.driverId, driver.givenName, driver.familyName])
   const src = photo && !broken ? photoUrl(photo, size) : undefined
   return (
     <div

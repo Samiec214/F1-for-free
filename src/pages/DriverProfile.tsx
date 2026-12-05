@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { getDriver, getDriverCareerResults, getDriverSeasonStandings } from '../api/f1'
-import { commonsPage, loadPhotos } from '../api/photos'
+import { commonsPage, getCredit, getPhoto, type PhotoCredit } from '../api/photos'
 import { articleUrl, getDriverBio } from '../api/wiki'
 import type { Constructor, StandingsList } from '../api/types'
 import { DriverAvatar, Empty, ErrorBox, Flag, Loader, PageHeader, PosBadge, Stat, TeamTag } from '../components/ui'
@@ -25,25 +25,29 @@ function age(dob?: string, dod?: string) {
   return a
 }
 
-function PhotoCredit({ driverId }: { driverId: string }) {
-  const { data } = useAsync(() => loadPhotos(), [])
-  const p = data?.[driverId]
-  if (!p?.src) return null
+function PhotoCredit({ driverId, name }: { driverId: string; name: string }) {
+  const { data } = useAsync(
+    () =>
+      getPhoto(driverId, name).then(async (p) => (p?.src && p.file ? { p, c: await getCredit(p.file).catch(() => ({}) as PhotoCredit) } : null)),
+    [driverId, name],
+  )
+  if (!data) return null
+  const { p, c } = data
   return (
     <p className="photo-credit">
       Fot.{' '}
       <a href={commonsPage(p)} target="_blank" rel="noreferrer">
-        {p.artist || 'Wikimedia Commons'}
+        {c.artist || 'Wikimedia Commons'}
       </a>
-      {p.license && (
+      {c.license && (
         <>
           ,{' '}
-          {p.licenseUrl ? (
-            <a href={p.licenseUrl} target="_blank" rel="noreferrer">
-              {p.license}
+          {c.licenseUrl ? (
+            <a href={c.licenseUrl} target="_blank" rel="noreferrer">
+              {c.license}
             </a>
           ) : (
-            p.license
+            c.license
           )}
         </>
       )}
@@ -52,13 +56,10 @@ function PhotoCredit({ driverId }: { driverId: string }) {
 }
 
 function Biography({ id, url, name }: { id: string; url?: string; name: string }) {
-  // Tytuł artykułu dobrany przy budowie strony (photos.json) jest pewniejszy niż wyszukiwanie po nazwisku.
+  // Tytuł artykułu znaleziony razem ze zdjęciem (sprawdzony opis „racing driver”) – pewniejszy niż samo wyszukiwanie.
   const { data: bio, loading } = useAsync(
     () =>
-      loadPhotos().then((m) => {
-        const title = m[id]?.title
-        return getDriverBio(url ?? (title ? articleUrl('en', title) : undefined), name)
-      }),
+      getPhoto(id, name).then((p) => getDriverBio(url ?? (p?.title ? articleUrl('en', p.title) : undefined), name)),
     [id, url, name],
   )
   if (loading)
@@ -171,7 +172,7 @@ export default function DriverProfile() {
         <div className="profile-number">{driver.permanentNumber ?? ''}</div>
         <div className="profile-photo">
           <DriverAvatar driver={driver} team={latestTeam} size={150} number={driver.permanentNumber} />
-          <PhotoCredit driverId={driver.driverId} />
+          <PhotoCredit driverId={driver.driverId} name={`${driver.givenName} ${driver.familyName}`} />
         </div>
         <PageHeader
           kicker={
