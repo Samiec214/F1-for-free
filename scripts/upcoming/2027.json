@@ -1,0 +1,34 @@
+{
+  "season": 2027,
+  "note": "Oficjalny kalendarz ogłoszony przez F1 (24 rundy, 10 sprintów). Godziny sesji nie są jeszcze znane. Turcja – pod warunkiem homologacji toru przez FIA.",
+  "sources": [
+    "https://corp.formula1.com/2027-calendar-announced-with-10-sprint-events/",
+    "https://www.motorsport.com/f1/news/f1-announces-2027-calendar-with-monaco-among-10-sprint-races/10856260/"
+  ],
+  "races": [
+    { "round": 1, "gp": "bahrain", "circuit": "bahrain", "start": "2027-03-12", "date": "2027-03-14", "sprint": true },
+    { "round": 2, "gp": "saudi-arabia", "start": "2027-03-19", "date": "2027-03-21" },
+    { "round": 3, "gp": "australia", "start": "2027-04-02", "date": "2027-04-04", "sprint": true },
+    { "round": 4, "gp": "japan", "start": "2027-04-09", "date": "2027-04-11", "sprint": true },
+    { "round": 5, "gp": "china", "start": "2027-04-16", "date": "2027-04-18" },
+    { "round": 6, "gp": "miami", "start": "2027-04-30", "date": "2027-05-02" },
+    { "round": 7, "gp": "canada", "start": "2027-05-21", "date": "2027-05-23", "sprint": true },
+    { "round": 8, "gp": "monaco", "start": "2027-06-04", "date": "2027-06-06", "sprint": true },
+    { "round": 9, "gp": "portugal", "circuit": "portimao", "start": "2027-06-18", "date": "2027-06-20" },
+    { "round": 10, "gp": "great-britain", "start": "2027-07-02", "date": "2027-07-04", "sprint": true },
+    { "round": 11, "gp": "austria", "start": "2027-07-09", "date": "2027-07-11" },
+    { "round": 12, "gp": "belgium", "start": "2027-07-23", "date": "2027-07-25" },
+    { "round": 13, "gp": "hungary", "start": "2027-07-30", "date": "2027-08-01" },
+    { "round": 14, "gp": "italy", "start": "2027-09-03", "date": "2027-09-05", "sprint": true },
+    { "round": 15, "gp": "spain", "circuit": "madring", "start": "2027-09-10", "date": "2027-09-12" },
+    { "round": 16, "gp": "azerbaijan", "start": "2027-09-24", "date": "2027-09-26" },
+    { "round": 17, "gp": "turkey", "circuit": "istanbul", "start": "2027-10-01", "date": "2027-10-03", "tbc": true },
+    { "round": 18, "gp": "singapore", "start": "2027-10-08", "date": "2027-10-10" },
+    { "round": 19, "gp": "united-states", "start": "2027-10-22", "date": "2027-10-24" },
+    { "round": 20, "gp": "mexico", "start": "2027-10-29", "date": "2027-10-31" },
+    { "round": 21, "gp": "sao-paulo", "start": "2027-11-05", "date": "2027-11-07", "sprint": true },
+    { "round": 22, "gp": "las-vegas", "start": "2027-11-18", "date": "2027-11-20" },
+    { "round": 23, "gp": "qatar", "start": "2027-12-03", "date": "2027-12-05", "sprint": true },
+    { "round": 24, "gp": "abu-dhabi", "start": "2027-12-10", "date": "2027-12-12", "sprint": true }
+  ]
+}

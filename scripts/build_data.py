@@ -17,6 +17,7 @@ import sys
 import urllib.request
 import zipfile
 from collections import defaultdict
+from datetime import date, timedelta
 
 RELEASE_URL = 'https://github.com/f1db/f1db/releases/latest/download/f1db-json-splitted.zip'
 OUT = os.path.join(os.path.dirname(__file__), '..', 'public', 'data')
@@ -120,6 +121,36 @@ def main():
                 race[key] = s
         races[r['id']] = race
         by_year[r['year']].append(r['id'])
+
+    # Ogłoszone, ale jeszcze nieobecne w F1DB sezony (np. kalendarz na przyszły rok) – scripts/upcoming/*.json.
+    up_dir = os.path.join(os.path.dirname(__file__), 'upcoming')
+    last_circuit = {}
+    for r in sorted(L('races'), key=lambda r: (r['year'], r['round'])):
+        last_circuit[r['grandPrixId']] = r['circuitId']
+    upcoming_notes = {}
+    next_id = max(races) + 1
+    for fn in sorted(os.listdir(up_dir)) if os.path.isdir(up_dir) else []:
+        up = json.load(open(os.path.join(up_dir, fn), encoding='utf-8'))
+        y = up['season']
+        if y in by_year:
+            continue  # F1DB ma już ten sezon – jego dane są ważniejsze
+        upcoming_notes[y] = up.get('note')
+        for u in up['races']:
+            cid = u.get('circuit') or last_circuit[u['gp']]
+            race = {
+                'season': str(y),
+                'round': str(u['round']),
+                'raceName': gps[u['gp']]['fullName'],
+                'Circuit': circuits[cid],
+                'date': u['date'],
+                'FirstPractice': {'date': u['start']},
+                # sprint zawsze w sobotę, dzień przed wyścigiem
+                **({'Sprint': {'date': str(date.fromisoformat(u['date']) - timedelta(days=1))}} if u.get('sprint') else {}),
+                **({'tbc': True} if u.get('tbc') else {}),
+            }
+            races[next_id] = race
+            by_year[y].append(next_id)
+            next_id += 1
 
     fastest = {}
     for f in L('races-fastest-laps'):
@@ -290,6 +321,7 @@ def main():
         'license': 'CC BY 4.0',
         'url': 'https://github.com/f1db/f1db',
         'lastRace': {'season': races[last]['season'], 'round': races[last]['round'], 'raceName': races[last]['raceName']} if last else None,
+        'upcoming': {str(y): n for y, n in upcoming_notes.items()},
     }
     write('meta.json', meta)
     print(f"OK: {len(years)} sezonów, {sum(len(v) for v in by_year.values())} wyścigów, {len(drivers)} kierowców; ostatni: {meta['lastRace']}")

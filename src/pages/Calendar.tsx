@@ -1,12 +1,15 @@
 import { Link, useParams } from 'react-router-dom'
 import { getSchedule } from '../api/f1'
+import { getMeta } from '../api/local'
 import { ErrorBox, Flag, Loader, PageHeader } from '../components/ui'
 import { useAsync, useNow } from '../hooks/useAsync'
-import { fmtDateTime, raceDate, raceSessions, weekendRange } from '../lib/format'
+import { fmtSession, raceDate, raceSessions, weekendRange } from '../lib/format'
 
 export default function Calendar() {
   const { season = '' } = useParams()
   const { data, error, loading } = useAsync(() => getSchedule(season), [season])
+  const { data: meta } = useAsync(() => getMeta().catch(() => null), [])
+  const note = meta?.upcoming?.[season]
   const now = useNow(60000)
   if (loading) return <Loader />
   if (error || !data) return <ErrorBox error={error} />
@@ -18,6 +21,7 @@ export default function Calendar() {
         <p className="muted">
           {data.length} rund · {data.filter((r) => r.Sprint).length} weekendów ze sprintem
         </p>
+        {note && <p className="notice small">{note}</p>}
       </PageHeader>
       <div className="calendar">
         {data.map((r, i) => {
@@ -38,14 +42,17 @@ export default function Calendar() {
               <h3>
                 <Flag country={r.Circuit.Location.country} size={22} /> {r.raceName.replace(' Grand Prix', '')}
               </h3>
-              <p className="muted small">{r.Circuit.circuitName}</p>
+              <p className="muted small">
+                {r.Circuit.circuitName}
+                {r.tbc && ' · do potwierdzenia'}
+              </p>
               <p className="race-date">{weekendRange(r)}</p>
               {isNext && (
                 <ul className="sessions">
                   {raceSessions(r).map((s) => (
                     <li key={s.key}>
                       <span>{s.label}</span>
-                      <span>{fmtDateTime(s.date)}</span>
+                      <span>{fmtSession(s)}</span>
                     </li>
                   ))}
                 </ul>

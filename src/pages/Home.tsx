@@ -3,7 +3,7 @@ import { getConstructorStandings, getDriverStandings, getLastRace, getSchedule }
 import type { Race } from '../api/types'
 import { DriverAvatar, DriverLink, ErrorBox, Flag, Loader, PosBadge, TeamBadge, TeamTag } from '../components/ui'
 import { useAsync, useNow } from '../hooks/useAsync'
-import { fmtDateTime, raceDate, raceSessions, statusPl, weekendRange } from '../lib/format'
+import { fmtSession, raceDate, raceSessions, statusPl, weekendRange } from '../lib/format'
 import { teamColor } from '../lib/teams'
 
 async function loadHome() {
@@ -75,7 +75,7 @@ export default function Home() {
             </p>
             <Countdown target={nextSession?.date ?? raceDate(next)} />
             <p className="muted small">
-              {nextSession ? `Do: ${nextSession.label} · ${fmtDateTime(nextSession.date)}` : ''}
+              {nextSession ? `Do: ${nextSession.label} · ${fmtSession(nextSession)}` : ''}
             </p>
             <div className="hero-actions">
               <Link className="btn primary" to={`/${next.season}/wyscig/${next.round}?tab=program`}>
