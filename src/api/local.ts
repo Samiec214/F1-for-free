@@ -14,6 +14,8 @@ export interface Meta {
   license: string
   url: string
   lastRace: { season: string; round: string; raceName: string } | null
+  /** Sezony spoza F1DB (np. ogłoszony kalendarz na kolejny rok) z notką do wyświetlenia. */
+  upcoming?: Record<string, string>
 }
 
 /** Po tylu godzinach od startu wyścigu, którego nie ma w F1DB, bierzemy go z API. */

@@ -24,6 +24,12 @@ export function fmtTime(d: Date | null) {
   return d ? d.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' }) : '–'
 }
 
+/** Data sesji; bez godziny, gdy ta nie jest jeszcze ogłoszona. */
+export function fmtSession(s: { date: Date | null; hasTime: boolean }) {
+  if (!s.hasTime) return `${fmtDate(s.date, { weekday: 'short', day: 'numeric', month: 'short' })} · godz. TBA`
+  return fmtDateTime(s.date)
+}
+
 export interface SessionInfo {
   key: string
   label: string

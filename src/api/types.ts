@@ -37,6 +37,8 @@ export interface Race {
   SprintResults?: RaceResult[]
   Laps?: Lap[]
   PitStops?: PitStop[]
+  /** Runda ogłoszona warunkowo (np. czeka na homologację toru). */
+  tbc?: boolean
 }
 
 export interface Driver {

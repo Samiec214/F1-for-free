@@ -3,7 +3,7 @@ import { getQualifying, getRaceResults, getSchedule, getSprint } from '../api/f1
 import type { QualifyingResult, Race, RaceResult } from '../api/types'
 import { DriverAvatar, DriverLink, Empty, ErrorBox, Flag, Loader, PageHeader, PosBadge, Tabs, TeamTag } from '../components/ui'
 import { useAsync } from '../hooks/useAsync'
-import { fmtDate, fmtDateTime, raceDate, raceSessions, statusPl } from '../lib/format'
+import { fmtDate, fmtSession, raceDate, raceSessions, statusPl } from '../lib/format'
 import { teamColor } from '../lib/teams'
 
 type Tab = 'wyscig' | 'kwalifikacje' | 'sprint' | 'program'
@@ -123,7 +123,7 @@ function Schedule({ race }: { race: Race }) {
       {raceSessions(race).map((s) => (
         <li key={s.key} className={s.date && s.date.getTime() < now ? 'past' : ''}>
           <span className="s-label">{s.label}</span>
-          <span className="s-date">{s.hasTime ? fmtDateTime(s.date) : fmtDate(s.date, { weekday: 'short', day: 'numeric', month: 'short' })}</span>
+          <span className="s-date">{fmtSession(s)}</span>
         </li>
       ))}
     </ul>
