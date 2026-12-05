@@ -1,0 +1,40 @@
+name: Testy
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: '0 6 * * 1' # co poniedziałek: czy publiczne API nadal działa tak samo
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: Typy (TypeScript)
+        run: npm run typecheck
+      - name: Testy jednostkowe i ekranów
+        run: npm test
+      - name: Build
+        run: npm run build
+
+  live-api:
+    name: Testy na prawdziwych danych (API Jolpica)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run test:live

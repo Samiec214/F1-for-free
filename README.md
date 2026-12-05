@@ -51,3 +51,13 @@ src/
   components/ wspólne elementy interfejsu, wykres punktów, layout
   pages/      ekrany aplikacji
 ```
+
+## Testy
+
+```bash
+npm test           # testy jednostkowe i ekranów na danych testowych (bez internetu)
+npm run test:live  # testy na prawdziwym API Jolpica (wymaga internetu)
+```
+
+GitHub Actions (`.github/workflows/ci.yml`) uruchamia lint, sprawdzenie typów, oba zestawy testów i build przy każdym PR,
+a dodatkowo co poniedziałek sprawdza, czy publiczne API nadal zwraca dane w oczekiwanym formacie.
