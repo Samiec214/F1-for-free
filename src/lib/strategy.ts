@@ -114,10 +114,12 @@ export interface WeatherSummary {
 
 export function weatherSummary(w: OF1Weather[], fromMs?: number, toMs?: number): WeatherSummary | null {
   const list = w.filter((x) => {
+    // czujniki czasem zwracają 0 – pomijamy takie próbki
+    if (!(x.air_temperature > 0) || !(x.track_temperature > 0)) return false
     const t = new Date(x.date).getTime()
     return (fromMs == null || t >= fromMs) && (toMs == null || t <= toMs)
   })
-  const src = list.length ? list : w
+  const src = list.length ? list : w.filter((x) => x.air_temperature > 0 && x.track_temperature > 0)
   if (!src.length) return null
   const range = (k: 'air_temperature' | 'track_temperature'): [number, number] => [
     Math.min(...src.map((x) => x[k])),
@@ -198,6 +200,14 @@ export function mergeTraces(a: TracePoint[], b: TracePoint[] | null, step = 10) 
     }
     return tr[lo]
   }
+  /** czas w danym miejscu okrążenia – interpolacja między próbkami (gładsza różnica czasu) */
+  const timeAt = (tr: TracePoint[], d: number) => {
+    const i = tr.indexOf(at(tr, d))
+    if (i <= 0) return tr[0].t
+    const p = tr[i - 1]
+    const q = tr[i]
+    return q.d === p.d ? q.t : p.t + ((q.t - p.t) * (d - p.d)) / (q.d - p.d)
+  }
   const rows: Record<string, number>[] = []
   for (let d = 0; d <= len; d += step) {
     const row: Record<string, number> = { d }
@@ -206,7 +216,7 @@ export function mergeTraces(a: TracePoint[], b: TracePoint[] | null, step = 10) 
     const pb = b?.length && d <= b.at(-1)!.d ? at(b, d) : null
     if (pb) Object.assign(row, { bSpeed: pb.speed, bThrottle: pb.throttle, bBrake: pb.brake, bGear: pb.gear })
     // dodatnia wartość = kierowca A traci do B w tym miejscu okrążenia
-    if (pa && pb) row.delta = Math.round((pa.t - pb.t) * 1000) / 1000
+    if (pa && pb) row.delta = Math.round((timeAt(a, d) - timeAt(b!, d)) * 1000) / 1000
     rows.push(row)
   }
   return rows
