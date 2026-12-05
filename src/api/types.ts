@@ -47,6 +47,7 @@ export interface Driver {
   givenName: string
   familyName: string
   dateOfBirth?: string
+  dateOfDeath?: string
   nationality?: string
 }
 

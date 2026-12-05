@@ -10,6 +10,8 @@ export function mockApi() {
     vi.fn(async (url: string) => {
       calls.push(url)
       if (url.includes('openf1')) return new Response('not found', { status: 404 })
+      // Statyczne pliki F1DB – w testach ekranów ich nie ma, więc działa ścieżka API (atrapa).
+      if (/(^|\/)data\//.test(url) && !url.includes('jolpi')) return new Response('not found', { status: 404 })
       // Jolpica od grudnia 2026 odrzuca klasyfikację kierowcy bez sezonu
       if (/\/f1\/drivers\/[^/]+\/driverStandings/.test(url))
         return new Response(JSON.stringify({ detail: "Bad Request: Missing one of the required parameters ['season_year']." }), { status: 400 })
