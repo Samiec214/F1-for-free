@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom'
 import { getConstructorStandings, getDriverStandings, getLastRace, getSchedule } from '../api/f1'
 import type { Race } from '../api/types'
-import { DriverAvatar, DriverLink, ErrorBox, Flag, Loader, PosBadge, TeamTag } from '../components/ui'
+import { DriverAvatar, DriverLink, ErrorBox, Flag, Loader, PosBadge, TeamBadge, TeamTag } from '../components/ui'
 import { useAsync, useNow } from '../hooks/useAsync'
 import { fmtDateTime, raceDate, raceSessions, statusPl, weekendRange } from '../lib/format'
 import { teamColor } from '../lib/teams'
@@ -167,6 +167,7 @@ export default function Home() {
             {constructors.slice(0, 5).map((c) => (
               <li key={c.Constructor.constructorId} style={{ ['--team' as string]: teamColor(c.Constructor.constructorId) }}>
                 <PosBadge pos={c.positionText} />
+                <TeamBadge team={c.Constructor} height={24} />
                 <TeamTag team={c.Constructor} />
                 <div className="bar-wrap">
                   <div className="bar-fill" style={{ width: `${(Number(c.points) / maxCPts) * 100}%` }} />

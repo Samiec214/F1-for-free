@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { getPhoto, photoNow, photoUrl, type Photo } from '../api/photos'
 import type { Constructor, Driver } from '../api/types'
 import { countryFlag, nationalityFlag } from '../lib/flags'
+import { commonsFilePage, teamLogo, teamShort } from '../lib/logos'
 import { teamColor } from '../lib/teams'
 
 export function Loader({ label = 'Ładowanie danych…', progress }: { label?: string; progress?: number }) {
@@ -60,6 +61,44 @@ export function TeamTag({ team }: { team?: Constructor }) {
       <i />
       {team.name}
     </span>
+  )
+}
+
+/** Znaczek zespołu: logo z Wikimedia Commons (wolna licencja) albo odznaka w kolorach zespołu. */
+export function TeamBadge({ team, height = 30 }: { team?: Constructor; height?: number }) {
+  const [broken, setBroken] = useState(false)
+  if (!team) return null
+  const logo = teamLogo(team.constructorId)
+  const style = { ['--team' as string]: teamColor(team.constructorId), height, width: Math.round(height * 1.9) }
+  if (logo && !broken)
+    return (
+      <span className="team-badge logo" style={style} title={`${team.name} – logo: Wikimedia Commons (${logo.license})`}>
+        <img src={logo.src} alt={team.name} loading="lazy" decoding="async" onError={() => setBroken(true)} />
+      </span>
+    )
+  return (
+    <span className="team-badge" style={{ ...style, fontSize: height * 0.42 }} title={team.name} aria-hidden>
+      {teamShort(team.constructorId, team.name)}
+    </span>
+  )
+}
+
+/** Źródła logotypów wymagających podania licencji – pod tabelą konstruktorów. */
+export function LogoCredits({ ids }: { ids: string[] }) {
+  const used = [...new Map(ids.map((id) => teamLogo(id)).filter((l) => l && /CC BY/.test(l.license)).map((l) => [l!.file, l!])).values()]
+  return (
+    <p className="muted small logo-credits">
+      Logotypy: Wikimedia Commons (domena publiczna{used.length ? ' lub ' : ''}
+      {used.map((l, i) => (
+        <span key={l.file}>
+          {i > 0 && ', '}
+          <a href={commonsFilePage(l.file)} target="_blank" rel="noreferrer">
+            {l.license}
+          </a>
+        </span>
+      ))}
+      ). Znaki towarowe należą do ich właścicieli; zespoły bez wolnego logo mają odznakę w swoich kolorach.
+    </p>
   )
 }
 
