@@ -15,10 +15,10 @@ async function load(id: string) {
   return { driver, races }
 }
 
-function age(dob?: string) {
+function age(dob?: string, dod?: string) {
   if (!dob) return null
   const d = new Date(dob)
-  const now = new Date()
+  const now = dod ? new Date(dod) : new Date()
   let a = now.getFullYear() - d.getFullYear()
   if (now < new Date(now.getFullYear(), d.getMonth(), d.getDate())) a--
   return a
@@ -139,7 +139,10 @@ export default function DriverProfile() {
           kicker={
             <>
               <Flag nationality={driver.nationality} size={22} /> {driver.nationality}
-              {driver.dateOfBirth && ` · ur. ${fmtDate(new Date(driver.dateOfBirth), { day: 'numeric', month: 'long', year: 'numeric' })} (${age(driver.dateOfBirth)} lat)`}
+              {driver.dateOfBirth &&
+                (driver.dateOfDeath
+                  ? ` · ur. ${fmtDate(new Date(driver.dateOfBirth), { day: 'numeric', month: 'long', year: 'numeric' })} · zm. ${fmtDate(new Date(driver.dateOfDeath), { day: 'numeric', month: 'long', year: 'numeric' })} (w wieku ${age(driver.dateOfBirth, driver.dateOfDeath)} lat)`
+                  : ` · ur. ${fmtDate(new Date(driver.dateOfBirth), { day: 'numeric', month: 'long', year: 'numeric' })} (${age(driver.dateOfBirth)} lat)`)}
             </>
           }
           title={driverName(driver)}

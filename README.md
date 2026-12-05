@@ -2,8 +2,8 @@
 
 Nieoficjalna, fanowska aplikacja webowa z wynikami Formuły 1: przejrzysta, ciemny „wyścigowy” motyw, kolory zespołów, działa na komputerze i telefonie.
 
-> Aplikacja **nie** zawiera ani nie udostępnia transmisji wideo. Korzysta wyłącznie z darmowego, publicznego API
-> [Jolpica F1](https://github.com/jolpica/jolpica-f1) (następca Ergast). Nie jest związana z Formułą 1 ani FIA.
+> Aplikacja **nie** zawiera ani nie udostępnia transmisji wideo. Korzysta wyłącznie z otwartych danych
+> ([F1DB](https://github.com/f1db/f1db), [Jolpica F1](https://github.com/jolpica/jolpica-f1), [OpenF1](https://openf1.org)). Nie jest związana z Formułą 1 ani FIA.
 
 ## Co jest w środku
 
@@ -21,7 +21,12 @@ Dostępne są wszystkie sezony od 1950 r. (wybór sezonu w prawym górnym rogu).
 
 ## Źródła danych
 
-- Wyniki: [Jolpica F1](https://github.com/jolpica/jolpica-f1) (następca Ergast)
+- Wyniki 1950–dziś: [F1DB](https://github.com/f1db/f1db) (licencja CC BY 4.0). `scripts/build_data.py` zamienia najnowsze
+  wydanie F1DB na pliki statyczne w `public/data/` (format odpowiedzi Ergast/Jolpica), publikowane razem ze stroną.
+  Przeglądanie wyników **nie wysyła więc żadnych zapytań do API** i nie zużywa limitów. Workflow publikacji odświeża
+  dane co 6 godzin (F1DB wydaje nową wersję po każdym wyścigu).
+- Najnowszy wyścig, którego F1DB jeszcze nie ma, oraz okrążenia/pit stopy do symulacji: [Jolpica F1](https://github.com/jolpica/jolpica-f1) (następca Ergast)
+- Biografie kierowców: Wikipedia (CC BY-SA 4.0)
 - Prawdziwe pozycje bolidów i kształt toru w symulacji (wyścigi od 2023): [OpenF1](https://openf1.org) (darmowe dane historyczne, użytek niekomercyjny)
 - Kształty torów: [bacinger/f1-circuits](https://github.com/bacinger/f1-circuits) (licencja MIT, © Tomislav Bacinger), przeliczone do `src/data/circuits.json`
 
@@ -31,6 +36,7 @@ Wymaga Node.js 20+.
 
 ```bash
 npm install
+python3 scripts/build_data.py   # pobiera F1DB i tworzy public/data/ (ok. 40 MB, nie trafia do gita)
 npm run dev      # http://localhost:5173
 npm run build    # wersja produkcyjna w katalogu dist/
 ```
@@ -42,6 +48,7 @@ npm run build    # wersja produkcyjna w katalogu dist/
 Workflow `.github/workflows/deploy.yml` buduje i publikuje aplikację po każdym pushu do `main`.
 Jednorazowo trzeba włączyć Pages: **Settings → Pages → Build and deployment → Source: GitHub Actions**.
 Na darmowym koncie GitHub Pages działa tylko dla repozytoriów publicznych.
+Zaplanowane uruchomienia (co 6 h) GitHub wyłącza po 60 dniach bez zmian w repozytorium – wtedy wystarczy je włączyć w zakładce **Actions**.
 
 ## Technologia
 

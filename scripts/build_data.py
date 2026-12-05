@@ -69,6 +69,7 @@ def main():
             'givenName': d['firstName'],
             'familyName': d['lastName'],
             **({'dateOfBirth': d['dateOfBirth']} if d.get('dateOfBirth') else {}),
+            **({'dateOfDeath': d['dateOfDeath']} if d.get('dateOfDeath') else {}),
             **({'nationality': demonym(d['nationalityCountryId'])} if d.get('nationalityCountryId') else {}),
         }
     constructors = {
@@ -260,8 +261,18 @@ def main():
                 seen.setdefault(row['Driver']['driverId'], row['Driver'])
                 career[row['Driver']['driverId']].append({**races[i], 'Results': [row]})
         write(f'{y}/drivers.json', mr(DriverTable={'season': str(y), 'Drivers': list(seen.values())}))
+        ranked = set()
         for s in ds:
+            ranked.add(s['Driver']['driverId'])
             career_standings[s['Driver']['driverId']].append({'season': str(y), 'round': round_done, 'DriverStandings': [s]})
+        # Dawne sezony w F1DB klasyfikują tylko punktujących – reszta startujących ma 0 pkt.
+        for did, drv in seen.items():
+            if did not in ranked:
+                fid = next(k for k, v in drivers.items() if v is drv)
+                career_standings[did].append({'season': str(y), 'round': round_done, 'DriverStandings': [{
+                    'position': '', 'positionText': '–', 'points': '0', 'wins': str(season_wins[(y, fid)]),
+                    'Driver': drv, 'Constructors': list(season_teams[(y, fid)].values()),
+                }]})
 
     if last:
         write('last.json', mr(RaceTable={'Races': [{**races[last], 'Results': results[last]}]}))
