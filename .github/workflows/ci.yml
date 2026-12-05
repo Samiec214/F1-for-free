@@ -22,5 +22,7 @@ jobs:
         run: npm run typecheck
       - name: Testy jednostkowe i ekranów
         run: npm test
+      - name: Dane z F1DB (sprawdzenie skryptu)
+        run: python3 scripts/build_data.py
       - name: Build
         run: npm run build

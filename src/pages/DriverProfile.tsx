@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { getDriver, getDriverCareerResults, getDriverSeasonStandings } from '../api/f1'
-import { getDriverBio } from '../api/wiki'
+import { commonsPage, getCredit, getPhoto, type PhotoCredit } from '../api/photos'
+import { articleUrl, getDriverBio } from '../api/wiki'
 import type { Constructor, StandingsList } from '../api/types'
 import { DriverAvatar, Empty, ErrorBox, Flag, Loader, PageHeader, PosBadge, Stat, TeamTag } from '../components/ui'
 import { useAsync } from '../hooks/useAsync'
@@ -24,8 +25,43 @@ function age(dob?: string, dod?: string) {
   return a
 }
 
-function Biography({ url, name }: { url?: string; name: string }) {
-  const { data: bio, loading } = useAsync(() => getDriverBio(url, name), [url, name])
+function PhotoCredit({ driverId, name }: { driverId: string; name: string }) {
+  const { data } = useAsync(
+    () =>
+      getPhoto(driverId, name).then(async (p) => (p?.src && p.file ? { p, c: await getCredit(p.file).catch(() => ({}) as PhotoCredit) } : null)),
+    [driverId, name],
+  )
+  if (!data) return null
+  const { p, c } = data
+  return (
+    <p className="photo-credit">
+      Fot.{' '}
+      <a href={commonsPage(p)} target="_blank" rel="noreferrer">
+        {c.artist || 'Wikimedia Commons'}
+      </a>
+      {c.license && (
+        <>
+          ,{' '}
+          {c.licenseUrl ? (
+            <a href={c.licenseUrl} target="_blank" rel="noreferrer">
+              {c.license}
+            </a>
+          ) : (
+            c.license
+          )}
+        </>
+      )}
+    </p>
+  )
+}
+
+function Biography({ id, url, name }: { id: string; url?: string; name: string }) {
+  // Tytuł artykułu znaleziony razem ze zdjęciem (sprawdzony opis „racing driver”) – pewniejszy niż samo wyszukiwanie.
+  const { data: bio, loading } = useAsync(
+    () =>
+      getPhoto(id, name).then((p) => getDriverBio(url ?? (p?.title ? articleUrl('en', p.title) : undefined), name)),
+    [id, url, name],
+  )
   if (loading)
     return (
       <section className="card bio">
@@ -134,7 +170,10 @@ export default function DriverProfile() {
     <>
       <div className="profile-hero" style={{ ['--team' as string]: teamColor(latestTeam?.constructorId) }}>
         <div className="profile-number">{driver.permanentNumber ?? ''}</div>
-        <DriverAvatar driver={driver} team={latestTeam} size={110} number={driver.permanentNumber} />
+        <div className="profile-photo">
+          <DriverAvatar driver={driver} team={latestTeam} size={150} number={driver.permanentNumber} />
+          <PhotoCredit driverId={driver.driverId} name={`${driver.givenName} ${driver.familyName}`} />
+        </div>
         <PageHeader
           kicker={
             <>
@@ -181,7 +220,7 @@ export default function DriverProfile() {
             : ` Dla ${estimated} ${plural(estimated, 'sezonu', 'sezonów', 'sezonów')} serwer wyników odmówił (limit zapytań) – punkty policzone z wyników wyścigów (bez sprintów), odśwież stronę później.`)}
       </p>
 
-      <Biography url={driver.url} name={`${driver.givenName} ${driver.familyName}`} />
+      <Biography id={driver.driverId} url={driver.url} name={`${driver.givenName} ${driver.familyName}`} />
 
       {chart.length > 1 && (
         <section className="card">
