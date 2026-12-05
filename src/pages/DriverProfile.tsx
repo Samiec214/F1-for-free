@@ -1,8 +1,9 @@
+import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { getDriver, getDriverCareerResults, getDriverSeasonStandings } from '../api/f1'
 import { getDriverBio } from '../api/wiki'
-import type { Constructor } from '../api/types'
+import type { Constructor, StandingsList } from '../api/types'
 import { DriverAvatar, Empty, ErrorBox, Flag, Loader, PageHeader, PosBadge, Stat, TeamTag } from '../components/ui'
 import { useAsync } from '../hooks/useAsync'
 import { driverName, fmtDate, plural, statusPl } from '../lib/format'
@@ -58,13 +59,48 @@ function Biography({ url }: { url?: string }) {
   )
 }
 
+const RETRY_DELAYS_MS = [15000, 30000, 60000]
+
+/**
+ * Oficjalne klasyfikacje sezonów, dociągane w tle. Sezony, które odpadły na
+ * limicie API, ponawiamy kilka razy z przerwą (udane są już w cache), nie
+ * gubiąc tego, co już mamy.
+ */
+function useSeasonStandings(driverId: string, seasons: string[] | undefined) {
+  const key = seasons ? `${driverId}:${[...new Set(seasons)].join(',')}` : ''
+  const [state, setState] = useState<{ key: string; data?: StandingsList[]; loading: boolean; attempt: number }>({
+    key: '',
+    loading: true,
+    attempt: 0,
+  })
+  const current = state.key === key ? state : { key, data: undefined, loading: true, attempt: 0 }
+  const { attempt } = current
+  useEffect(() => {
+    if (!key || !seasons) return
+    let alive = true
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const run = () =>
+      getDriverSeasonStandings(driverId, seasons).then((data) => {
+        if (!alive) return
+        const missing = new Set(seasons).size - data.length
+        setState({ key, data, loading: false, attempt })
+        if (missing > 0 && attempt < RETRY_DELAYS_MS.length)
+          timer = setTimeout(() => alive && setState((s) => ({ ...s, loading: true, attempt: attempt + 1 })), RETRY_DELAYS_MS[attempt])
+      })
+    run()
+    return () => {
+      alive = false
+      if (timer) clearTimeout(timer)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, attempt])
+  return current
+}
+
 export default function DriverProfile() {
   const { driverId = '' } = useParams()
   const { data, error, loading } = useAsync(() => load(driverId), [driverId])
-  const official = useAsync(
-    () => (data ? getDriverSeasonStandings(driverId, data.races.map((r) => r.season)) : Promise.resolve(undefined)),
-    [driverId, data],
-  )
+  const official = useSeasonStandings(driverId, data?.races.map((r) => r.season))
   if (loading) return <Loader label="Zbieram całą karierę kierowcy…" />
   if (error || !data) return <ErrorBox error={error} />
   const { driver, races } = data
@@ -137,8 +173,10 @@ export default function DriverProfile() {
         {first && ` Debiut: ${first.race.raceName} ${first.race.season}.`}
         {estimated > 0 &&
           (official.loading
-            ? ' Wczytuję oficjalne klasyfikacje sezonów…'
-            : ` Dla ${estimated} ${plural(estimated, 'sezonu', 'sezonów', 'sezonów')} serwer wyników chwilowo odmówił – punkty policzone z wyników wyścigów (bez sprintów), odśwież stronę za chwilę.`)}
+            ? official.attempt > 0
+              ? ` Ponawiam pobieranie oficjalnej klasyfikacji dla ${estimated} ${plural(estimated, 'sezonu', 'sezonów', 'sezonów')}…`
+              : ' Wczytuję oficjalne klasyfikacje sezonów…'
+            : ` Dla ${estimated} ${plural(estimated, 'sezonu', 'sezonów', 'sezonów')} serwer wyników odmówił (limit zapytań) – punkty policzone z wyników wyścigów (bez sprintów), odśwież stronę później.`)}
       </p>
 
       <Biography url={driver.url} />
