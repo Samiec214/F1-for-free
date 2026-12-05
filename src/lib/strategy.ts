@@ -1,0 +1,220 @@
+import type { Compound, OF1CarData, OF1LapFull, OF1RaceControl, OF1Stint, OF1Weather } from '../api/openf1'
+
+export const COMPOUND: Record<string, { label: string; on: string; short: string; color: string }> = {
+  SOFT: { label: 'Miękkie', on: 'miękkich', short: 'S', color: '#ff3b3b' },
+  MEDIUM: { label: 'Pośrednie', on: 'pośrednich', short: 'M', color: '#ffd12e' },
+  HARD: { label: 'Twarde', on: 'twardych', short: 'H', color: '#f0f0f0' },
+  INTERMEDIATE: { label: 'Przejściowe', on: 'przejściowych', short: 'I', color: '#3bc45a' },
+  WET: { label: 'Deszczowe', on: 'deszczowych', short: 'W', color: '#2f7cff' },
+}
+export const compoundInfo = (c: Compound | null) =>
+  COMPOUND[c ?? ''] ?? { label: 'Nieznane', on: 'nieznanych', short: '?', color: '#666' }
+
+export interface StintFull {
+  driver_number: number
+  stint_number: number
+  lap_start: number
+  lap_end: number
+  compound: Compound
+  tyre_age_at_start: number
+}
+
+/** Stinty pogrupowane po numerze kierowcy, posortowane, z uzupełnionymi okrążeniami. */
+export function stintsByDriver(stints: OF1Stint[], totalLaps: number): Map<number, StintFull[]> {
+  const map = new Map<number, OF1Stint[]>()
+  for (const s of stints) {
+    if (!map.has(s.driver_number)) map.set(s.driver_number, [])
+    map.get(s.driver_number)!.push(s)
+  }
+  const out = new Map<number, StintFull[]>()
+  for (const [n, list] of map) {
+    list.sort((a, b) => a.stint_number - b.stint_number)
+    const fixed = list.map((s, i) => ({
+      ...s,
+      lap_start: s.lap_start ?? (i ? (list[i - 1].lap_end ?? 0) + 1 : 1),
+      lap_end: s.lap_end ?? list[i + 1]?.lap_start ?? totalLaps,
+      compound: s.compound ?? 'UNKNOWN',
+      tyre_age_at_start: s.tyre_age_at_start ?? 0,
+    })) as StintFull[]
+    out.set(n, fixed)
+  }
+  return out
+}
+
+export type NeutralKind = 'SC' | 'VSC' | 'RED'
+export interface Neutral {
+  kind: NeutralKind
+  from: number
+  to: number
+}
+
+/** Okresy neutralizacji (safety car, VSC, czerwona flaga) w okrążeniach. */
+export function neutralPeriods(rc: OF1RaceControl[], totalLaps: number): Neutral[] {
+  const sorted = [...rc].sort((a, b) => a.date.localeCompare(b.date))
+  const out: Neutral[] = []
+  const open: Partial<Record<NeutralKind, number>> = {}
+  let lap = 1
+  const close = (k: NeutralKind, at: number) => {
+    if (open[k] != null) {
+      out.push({ kind: k, from: open[k]!, to: Math.max(open[k]!, at) })
+      delete open[k]
+    }
+  }
+  for (const m of sorted) {
+    if (m.lap_number) lap = m.lap_number
+    const msg = m.message.toUpperCase()
+    if (msg.startsWith('VIRTUAL SAFETY CAR DEPLOYED')) open.VSC ??= lap
+    else if (msg.startsWith('VIRTUAL SAFETY CAR ENDING')) close('VSC', lap)
+    else if (msg.startsWith('SAFETY CAR DEPLOYED')) open.SC ??= lap
+    else if (msg.startsWith('SAFETY CAR IN THIS LAP')) close('SC', lap)
+    else if (m.flag === 'RED' && m.scope === 'Track') open.RED ??= lap
+    else if ((m.flag === 'GREEN' || m.flag === 'CLEAR') && m.scope === 'Track') close('RED', lap)
+  }
+  for (const k of Object.keys(open) as NeutralKind[]) close(k, totalLaps)
+  return out.sort((a, b) => a.from - b.from)
+}
+
+export interface KeyEvent {
+  lap: number | null
+  date: string
+  kind: 'sc' | 'vsc' | 'red' | 'finish' | 'penalty' | 'dsq'
+  label: string
+  text: string
+  driver: number | null
+}
+
+/** Najważniejsze komunikaty dyrekcji wyścigu, z polskim opisem. */
+export function keyEvents(rc: OF1RaceControl[]): KeyEvent[] {
+  const out: KeyEvent[] = []
+  for (const m of [...rc].sort((a, b) => a.date.localeCompare(b.date))) {
+    const msg = m.message.toUpperCase()
+    const base = { lap: m.lap_number, date: m.date, driver: m.driver_number, text: m.message }
+    if (msg.startsWith('VIRTUAL SAFETY CAR DEPLOYED')) out.push({ ...base, kind: 'vsc', label: 'Wirtualny samochód bezpieczeństwa' })
+    else if (msg.startsWith('VIRTUAL SAFETY CAR ENDING')) out.push({ ...base, kind: 'vsc', label: 'Koniec VSC' })
+    else if (msg.startsWith('SAFETY CAR DEPLOYED')) out.push({ ...base, kind: 'sc', label: 'Samochód bezpieczeństwa na torze' })
+    else if (msg.startsWith('SAFETY CAR IN THIS LAP')) out.push({ ...base, kind: 'sc', label: 'Samochód bezpieczeństwa zjeżdża' })
+    else if (m.flag === 'RED' && m.scope === 'Track') out.push({ ...base, kind: 'red', label: 'Czerwona flaga – wyścig przerwany' })
+    else if (m.flag === 'CHEQUERED') out.push({ ...base, kind: 'finish', label: 'Flaga w szachownicę' })
+    else if (/DISQUALIFIED/.test(msg)) out.push({ ...base, kind: 'dsq', label: 'Dyskwalifikacja' })
+    else if (/PENALTY/.test(msg) && !/NO FURTHER|NO PENALTY|SERVED/.test(msg)) out.push({ ...base, kind: 'penalty', label: 'Kara' })
+  }
+  // tylko pierwsza flaga w szachownicę
+  const fin = out.findIndex((e) => e.kind === 'finish')
+  return out.filter((e, i) => e.kind !== 'finish' || i === fin)
+}
+
+export interface WeatherSummary {
+  air: [number, number]
+  track: [number, number]
+  humidity: number
+  wind: number
+  rain: boolean
+  points: { t: number; air: number; track: number; rain: number }[]
+}
+
+export function weatherSummary(w: OF1Weather[], fromMs?: number, toMs?: number): WeatherSummary | null {
+  const list = w.filter((x) => {
+    const t = new Date(x.date).getTime()
+    return (fromMs == null || t >= fromMs) && (toMs == null || t <= toMs)
+  })
+  const src = list.length ? list : w
+  if (!src.length) return null
+  const range = (k: 'air_temperature' | 'track_temperature'): [number, number] => [
+    Math.min(...src.map((x) => x[k])),
+    Math.max(...src.map((x) => x[k])),
+  ]
+  const t0 = new Date(src[0].date).getTime()
+  return {
+    air: range('air_temperature'),
+    track: range('track_temperature'),
+    humidity: Math.round(src.reduce((a, x) => a + x.humidity, 0) / src.length),
+    wind: Math.max(...src.map((x) => x.wind_speed)),
+    rain: src.some((x) => x.rainfall > 0),
+    points: src.map((x) => ({
+      t: Math.round((new Date(x.date).getTime() - t0) / 60000),
+      air: x.air_temperature,
+      track: x.track_temperature,
+      rain: x.rainfall,
+    })),
+  }
+}
+
+/** Najszybsze pełne okrążenie (bez okrążenia wyjazdowego z boksu). */
+export function fastestLap(laps: OF1LapFull[]): OF1LapFull | null {
+  let best: OF1LapFull | null = null
+  for (const l of laps) {
+    if (!l.lap_duration || !l.date_start || l.is_pit_out_lap) continue
+    if (!best || l.lap_duration < best.lap_duration!) best = l
+  }
+  return best
+}
+
+export interface TracePoint {
+  d: number // metry od początku okrążenia
+  t: number // sekundy od początku okrążenia
+  speed: number
+  throttle: number
+  brake: number
+  gear: number
+  drs: boolean
+}
+
+/** Zamienia próbki telemetrii na przebieg w funkcji przejechanego dystansu. */
+export function toTrace(data: OF1CarData[]): TracePoint[] {
+  const sorted = [...data].sort((a, b) => a.date.localeCompare(b.date))
+  const out: TracePoint[] = []
+  let d = 0
+  let prevT = 0
+  let prevV = 0
+  const t0 = sorted.length ? new Date(sorted[0].date).getTime() : 0
+  sorted.forEach((s, i) => {
+    const t = new Date(s.date).getTime()
+    if (i) d += (((prevV + s.speed) / 2) * (t - prevT)) / 3600 // km/h * ms → m
+    prevT = t
+    prevV = s.speed
+    out.push({
+      d: Math.round(d),
+      t: (t - t0) / 1000,
+      speed: s.speed,
+      throttle: Math.min(100, Math.max(0, s.throttle)),
+      brake: s.brake > 0 ? 100 : 0,
+      gear: s.n_gear,
+      drs: s.drs >= 10,
+    })
+  })
+  return out
+}
+
+/** Łączy dwa przebiegi na wspólnej siatce dystansu (do wykresu porównawczego). */
+export function mergeTraces(a: TracePoint[], b: TracePoint[] | null, step = 10) {
+  const len = Math.max(a.at(-1)?.d ?? 0, b?.at(-1)?.d ?? 0)
+  const at = (tr: TracePoint[], d: number) => {
+    let lo = 0
+    let hi = tr.length - 1
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1
+      if (tr[mid].d < d) lo = mid + 1
+      else hi = mid
+    }
+    return tr[lo]
+  }
+  const rows: Record<string, number>[] = []
+  for (let d = 0; d <= len; d += step) {
+    const row: Record<string, number> = { d }
+    const pa = a.length && d <= a.at(-1)!.d ? at(a, d) : null
+    if (pa) Object.assign(row, { aSpeed: pa.speed, aThrottle: pa.throttle, aBrake: pa.brake, aGear: pa.gear })
+    const pb = b?.length && d <= b.at(-1)!.d ? at(b, d) : null
+    if (pb) Object.assign(row, { bSpeed: pb.speed, bThrottle: pb.throttle, bBrake: pb.brake, bGear: pb.gear })
+    // dodatnia wartość = kierowca A traci do B w tym miejscu okrążenia
+    if (pa && pb) row.delta = Math.round((pa.t - pb.t) * 1000) / 1000
+    rows.push(row)
+  }
+  return rows
+}
+
+export function fmtLap(sec: number | null | undefined) {
+  if (sec == null) return '–'
+  const m = Math.floor(sec / 60)
+  const s = sec - m * 60
+  return m ? `${m}:${s.toFixed(3).padStart(6, '0')}` : s.toFixed(3)
+}

@@ -108,3 +108,91 @@ export function getLocations(sessionKey: number, fromMs: number, toMs: number, d
   const d = driverNumber != null ? `&driver_number=${driverNumber}` : ''
   return cached<OF1Location[]>(`location?session_key=${sessionKey}${d}&date>=${iso(fromMs)}&date<${iso(toMs)}`)
 }
+
+// ---- Strategia i telemetria (zakładki na stronie wyścigu) ----
+
+const STORE_PREFIX = 'f1of1:v1:'
+
+/** Dane zakończonej sesji się nie zmieniają – trzymamy je w localStorage, żeby nie zużywać limitu. */
+function stored<T>(query: string): Promise<T> {
+  const key = STORE_PREFIX + query
+  try {
+    const raw = localStorage.getItem(key)
+    if (raw) return Promise.resolve(JSON.parse(raw) as T)
+  } catch {
+    /* brak localStorage – zwykłe pobranie */
+  }
+  return cached<T>(query).then((data) => {
+    try {
+      localStorage.setItem(key, JSON.stringify(data))
+    } catch {
+      /* pełny localStorage – trudno, zostaje cache w pamięci */
+    }
+    return data
+  })
+}
+
+export type Compound = 'SOFT' | 'MEDIUM' | 'HARD' | 'INTERMEDIATE' | 'WET' | 'UNKNOWN' | 'TEST_UNKNOWN'
+
+export interface OF1Stint {
+  driver_number: number
+  stint_number: number
+  lap_start: number | null
+  lap_end: number | null
+  compound: Compound | null
+  tyre_age_at_start: number | null
+}
+
+export interface OF1RaceControl {
+  date: string
+  lap_number: number | null
+  category: string
+  flag: string | null
+  scope: string | null
+  sector: number | null
+  driver_number: number | null
+  message: string
+}
+
+export interface OF1Weather {
+  date: string
+  air_temperature: number
+  track_temperature: number
+  humidity: number
+  rainfall: number
+  wind_speed: number
+  wind_direction: number
+}
+
+export interface OF1LapFull extends OF1Lap {
+  duration_sector_1: number | null
+  duration_sector_2: number | null
+  duration_sector_3: number | null
+  i1_speed: number | null
+  i2_speed: number | null
+  st_speed: number | null
+}
+
+export interface OF1CarData {
+  date: string
+  driver_number: number
+  speed: number
+  rpm: number
+  n_gear: number
+  throttle: number
+  brake: number
+  drs: number
+}
+
+export const getStints = (sessionKey: number) => stored<OF1Stint[]>(`stints?session_key=${sessionKey}`)
+export const getRaceControl = (sessionKey: number) => stored<OF1RaceControl[]>(`race_control?session_key=${sessionKey}`)
+export const getWeather = (sessionKey: number) => stored<OF1Weather[]>(`weather?session_key=${sessionKey}`)
+export const getLapsFull = (sessionKey: number, driverNumber: number) =>
+  stored<OF1LapFull[]>(`laps?session_key=${sessionKey}&driver_number=${driverNumber}`)
+
+/** Telemetria jednego kierowcy w przedziale czasu (np. jednego okrążenia). */
+export function getCarData(sessionKey: number, driverNumber: number, fromMs: number, toMs: number) {
+  return cached<OF1CarData[]>(
+    `car_data?session_key=${sessionKey}&driver_number=${driverNumber}&date>=${iso(fromMs)}&date<${iso(toMs)}`,
+  )
+}
