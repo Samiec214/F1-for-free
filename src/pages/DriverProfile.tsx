@@ -6,15 +6,12 @@ import type { Constructor } from '../api/types'
 import { DriverAvatar, Empty, ErrorBox, Flag, Loader, PageHeader, PosBadge, Stat, TeamTag } from '../components/ui'
 import { useAsync } from '../hooks/useAsync'
 import { driverName, fmtDate, plural, statusPl } from '../lib/format'
+import { mergeSeasons } from '../lib/seasons'
 import { teamColor } from '../lib/teams'
 
 async function load(id: string) {
   const [driver, races] = await Promise.all([getDriver(id), getDriverCareerResults(id)])
-  const seasons = await getDriverSeasonStandings(
-    id,
-    races.map((r) => r.season),
-  )
-  return { driver, races, seasons }
+  return { driver, races }
 }
 
 function age(dob?: string) {
@@ -64,10 +61,15 @@ function Biography({ url }: { url?: string }) {
 export default function DriverProfile() {
   const { driverId = '' } = useParams()
   const { data, error, loading } = useAsync(() => load(driverId), [driverId])
+  const official = useAsync(
+    () => (data ? getDriverSeasonStandings(driverId, data.races.map((r) => r.season)) : Promise.resolve(undefined)),
+    [driverId, data],
+  )
   if (loading) return <Loader label="Zbieram całą karierę kierowcy…" />
   if (error || !data) return <ErrorBox error={error} />
-  const { driver, races, seasons } = data
+  const { driver, races } = data
   if (!driver) return <Empty>Nie znaleziono kierowcy.</Empty>
+  const { lists: seasons, estimated } = mergeSeasons(races, official.data)
 
   const results = races.flatMap((r) => (r.Results ?? []).map((res) => ({ race: r, res })))
   const starts = results.length
@@ -133,6 +135,10 @@ export default function DriverProfile() {
       <p className="muted small">
         * Pole position liczone jako start z pierwszego pola.
         {first && ` Debiut: ${first.race.raceName} ${first.race.season}.`}
+        {estimated > 0 &&
+          (official.loading
+            ? ' Wczytuję oficjalne klasyfikacje sezonów…'
+            : ` Dla ${estimated} ${plural(estimated, 'sezonu', 'sezonów', 'sezonów')} serwer wyników chwilowo odmówił – punkty policzone z wyników wyścigów (bez sprintów), odśwież stronę za chwilę.`)}
       </p>
 
       <Biography url={driver.url} />

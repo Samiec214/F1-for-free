@@ -102,10 +102,16 @@ export async function getDriverCareerResults(driverId: string): Promise<Race[]> 
  */
 export async function getDriverSeasonStandings(driverId: string, seasons: string[]): Promise<StandingsList[]> {
   const unique = [...new Set(seasons)].sort()
+  // Pojedynczy sezon, którego nie udało się pobrać (np. limit zapytań), pomijamy –
+  // profil uzupełni go wtedy danymi policzonymi z wyników wyścigów.
   const lists = await Promise.all(
     unique.map(async (season) => {
-      const data = await api(`/${season}/drivers/${driverId}/driverStandings`)
-      return data.StandingsTable?.StandingsLists?.[0]
+      try {
+        const data = await api(`/${season}/drivers/${driverId}/driverStandings`)
+        return data.StandingsTable?.StandingsLists?.[0]
+      } catch {
+        return undefined
+      }
     }),
   )
   return lists.filter((l): l is StandingsList => !!l?.DriverStandings?.length)
