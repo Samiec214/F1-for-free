@@ -8,6 +8,10 @@ import type { MRData } from './types'
 export const API_BASE = 'https://api.jolpi.ca/ergast/f1'
 
 const MIN_GAP_MS = 280
+// Jolpica: ~4 zapytania/s i ~500/h. Po wyczerpaniu limitu czekamy coraz dłużej
+// (2,5 + 5 + … + 15 s ≈ 52 s łącznie), zanim pokażemy błąd.
+const MAX_RETRIES = 6
+const RETRY_STEP_MS = 2500
 const CACHE_PREFIX = 'f1cache:v1:'
 const memory = new Map<string, Promise<MRData>>()
 
@@ -78,14 +82,14 @@ async function doFetch(url: string, attempt = 0): Promise<MRData> {
   } catch (e) {
     // Przy przekroczeniu limitu serwer odpowiada 429 bez nagłówków CORS,
     // więc przeglądarka zgłasza zwykły błąd sieci – ponawiamy z rosnącą przerwą.
-    if (attempt < 4) {
-      await sleep(2000 * (attempt + 1))
+    if (attempt < MAX_RETRIES) {
+      await sleep(RETRY_STEP_MS * (attempt + 1))
       return doFetch(url, attempt + 1)
     }
     throw new Error('Brak połączenia z serwerem wyników albo przekroczony limit zapytań', { cause: e })
   }
-  if (res.status === 429 && attempt < 4) {
-    await sleep(2000 * (attempt + 1))
+  if (res.status === 429 && attempt < MAX_RETRIES) {
+    await sleep(RETRY_STEP_MS * (attempt + 1))
     return doFetch(url, attempt + 1)
   }
   if (!res.ok) throw new Error(`Błąd API (${res.status})`)
