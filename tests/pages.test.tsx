@@ -63,7 +63,8 @@ describe('ekrany aplikacji (dane testowe)', () => {
     expect(document.querySelectorAll('.tower-row')).toHaveLength(20)
     // prawdziwa mapa Monako zamiast schematu
     expect(document.querySelector('svg.track.real .track-surface')).not.toBeNull()
-    expect(screen.getByText(/Circuit de Monaco/)).toBeInTheDocument()
+    // podpis z nazwą toru pojawia się, gdy OpenF1 (w testach 404) odpadnie – czekamy na to, zamiast zakładać kolejność
+    expect(await screen.findByText(/Circuit de Monaco/, {}, T)).toBeInTheDocument()
   })
 
   it('Nieznany adres pokazuje komunikat', async () => {
