@@ -11,6 +11,9 @@ export interface CircuitShape {
   lon: number
   w: number
   h: number
+  /** pierwszy i ostatni sezon F1 z tym samym układem toru (null = brak ograniczenia / brak pewności) */
+  from: number | null
+  to: number | null
   path: [number, number][]
 }
 
@@ -31,8 +34,19 @@ function distanceKm(lat1: number, lon1: number, lat2: number, lon2: number) {
   return Math.sqrt(x * x + y * y) * 6371
 }
 
-/** Dopasowuje tor po współrzędnych z API (najbliższy w promieniu 15 km). */
-export function findCircuit(lat?: string | number, lon?: string | number): TrackGeometry | null {
+/**
+ * Dopasowuje tor po współrzędnych z API (najbliższy w promieniu 15 km).
+ * Mapę zwracamy tylko, gdy w danym sezonie tor miał ten sam układ co mapa –
+ * w innych latach lepiej pokazać schemat niż nieprawdziwy kształt.
+ */
+export function findCircuit(
+  lat?: string | number,
+  lon?: string | number,
+  season?: string | number,
+  raceName?: string,
+): TrackGeometry | null {
+  // Sakhir GP 2020 jechano na zewnętrznej pętli Bahrajnu – innym układzie niż mapa.
+  if (raceName === 'Sakhir Grand Prix') return null
   const la = Number(lat)
   const lo = Number(lon)
   if (!Number.isFinite(la) || !Number.isFinite(lo) || (la === 0 && lo === 0)) return null
@@ -45,7 +59,12 @@ export function findCircuit(lat?: string | number, lon?: string | number): Track
       best = s
     }
   }
-  return best ? geometry(best) : null
+  if (!best) return null
+  if (season != null) {
+    const y = Number(season)
+    if (best.from == null || y < best.from || (best.to != null && y > best.to)) return null
+  }
+  return geometry(best)
 }
 
 export function geometry(shape: CircuitShape): TrackGeometry {

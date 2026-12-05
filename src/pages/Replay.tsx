@@ -308,7 +308,7 @@ export default function Replay() {
   if (error) return <ErrorBox error={error} />
   if (!data) return <Empty>Ten wyścig jeszcze się nie odbył albo nie ma wyników.</Empty>
   const { race } = data
-  const track = findCircuit(race.Circuit.Location.lat, race.Circuit.Location.long)
+  const track = findCircuit(race.Circuit.Location.lat, race.Circuit.Location.long, season, race.raceName)
   if (!model)
     return (
       <Empty>
@@ -397,7 +397,7 @@ export default function Replay() {
             <p className="muted small center">
               {track
                 ? `${track.shape.name} · pozycje liczone z czasów okrążeń`
-                : 'Brak mapy tego toru – schemat. Pozycje liczone z czasów okrążeń.'}
+                : 'Brak dokładnej mapy toru w układzie z tego roku – schemat. Pozycje liczone z czasów okrążeń.'}
             </p>
           </section>
           <section className="card">

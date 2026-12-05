@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "typecheck": "tsc -b",
     "test": "vitest run",
-    "test:live": "vitest run --config vitest.live.config.ts"
+    "test:live": "TEST_SUITE=live vitest run",
+    "audit": "TEST_SUITE=audit vitest run"
   },
   "dependencies": {
     "react": "^19.3.1",
