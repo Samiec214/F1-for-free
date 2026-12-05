@@ -1,3 +1,4 @@
+import { resolveLocal } from './local'
 import type { MRData } from './types'
 
 /**
@@ -12,7 +13,15 @@ const MIN_GAP_MS = 280
 // (2,5 + 5 + … + 15 s ≈ 52 s łącznie), zanim pokażemy błąd.
 const MAX_RETRIES = 6
 const RETRY_STEP_MS = 2500
-const CACHE_PREFIX = 'f1cache:v1:'
+// v2: od przejścia na F1DB identyfikatory kierowców/zespołów są inne – stary cache usuwamy.
+const CACHE_PREFIX = 'f1cache:v2:'
+try {
+  Object.keys(localStorage)
+    .filter((k) => k.startsWith('f1cache:v1:'))
+    .forEach((k) => localStorage.removeItem(k))
+} catch {
+  /* brak localStorage */
+}
 const memory = new Map<string, Promise<MRData>>()
 
 let lastRequestAt = 0
@@ -109,10 +118,17 @@ export function api(path: string, params: Record<string, string | number> = {}):
     memory.set(key, p)
     return p
   }
-  const p = doFetch(`${API_BASE}${path}.json${qs ? `?${qs}` : ''}`).then((data) => {
-    writeCache(key, data, ttlFor(path))
-    return data
-  })
+  // Najpierw statyczne pliki z F1DB (bez limitów), dopiero gdy ich brak – Jolpica.
+  // Pliki lokalne nie mają stron, więc parametry limit/offset ich nie dotyczą.
+  const offset = Number(params.offset ?? 0)
+  const p = (offset === 0 ? resolveLocal(path) : Promise.resolve(null)).then(
+    (local) =>
+      local ??
+      doFetch(`${API_BASE}${path}.json${qs ? `?${qs}` : ''}`).then((data) => {
+        writeCache(key, data, ttlFor(path))
+        return data
+      }),
+  )
   memory.set(key, p)
   p.catch(() => memory.delete(key))
   return p
@@ -125,7 +141,9 @@ export async function apiAll(
 ): Promise<MRData[]> {
   const limit = 100
   const first = await api(path, { limit, offset: 0 })
+  // Odpowiedź z plików statycznych ma wszystko na raz (total = 0).
   const total = Number(first.total)
+  if (!total) return [first]
   const pages = [first]
   onProgress?.(Math.min(limit, total), total)
   for (let offset = limit; offset < total; offset += limit) {

@@ -4,6 +4,9 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  # Co 6 godzin pobieramy najnowsze wydanie F1DB (nowe wyniki po każdym wyścigu).
+  schedule:
+    - cron: '17 */6 * * *'
 
 permissions:
   contents: read
@@ -24,6 +27,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Dane z F1DB (1950–dziś) jako pliki statyczne
+        run: python3 scripts/build_data.py
       - run: npm run build
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

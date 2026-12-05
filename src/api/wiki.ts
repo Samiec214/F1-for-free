@@ -108,15 +108,35 @@ async function fetchBio(src: { lang: string; title: string }): Promise<WikiBio |
   return paragraphs.length ? { lang: 'en', title: base.title, paragraphs, url: articleUrl('en', base.title) } : null
 }
 
-export function getDriverBio(wikiUrl?: string): Promise<WikiBio | null> {
-  const src = titleFromUrl(wikiUrl)
-  if (!src) return Promise.resolve(null)
-  const key = `${src.lang}:${src.title}`
+/** Tytuł angielskiego artykułu o kierowcy, gdy nie mamy linku (dane z F1DB go nie zawierają). */
+async function searchTitle(name: string): Promise<string | null> {
+  const params = new URLSearchParams({
+    action: 'query',
+    list: 'search',
+    srsearch: `"${name}" Formula One driver`,
+    srlimit: '1',
+    format: 'json',
+    formatversion: '2',
+    origin: '*',
+  })
+  const res = await fetch(`https://en.wikipedia.org/w/api.php?${params}`)
+  if (!res.ok) throw new Error(`Wikipedia ${res.status}`)
+  const json = (await res.json()) as { query?: { search?: { title: string }[] } }
+  return json.query?.search?.[0]?.title ?? null
+}
+
+export function getDriverBio(wikiUrl?: string, name?: string): Promise<WikiBio | null> {
+  const fromUrl = titleFromUrl(wikiUrl)
+  if (!fromUrl && !name) return Promise.resolve(null)
+  const key = fromUrl ? `${fromUrl.lang}:${fromUrl.title}` : `search:${name}`
   const cached = readCache(key)
   if (cached !== undefined) return Promise.resolve(cached)
   let p = memory.get(key)
   if (!p) {
-    p = fetchBio(src).then((bio) => {
+    p = (async () => {
+      const src = fromUrl ?? (await searchTitle(name!).then((t) => (t ? { lang: 'en', title: t } : null)))
+      return src ? fetchBio(src) : null
+    })().then((bio) => {
       writeCache(key, bio)
       return bio
     })

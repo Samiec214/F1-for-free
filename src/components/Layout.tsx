@@ -67,11 +67,19 @@ export default function Layout() {
       </main>
       <footer className="footer">
         <p>
-          Nieoficjalna aplikacja fanowska, niezwiązana z Formułą 1 ani FIA. Dane: publiczne API{' '}
+          Nieoficjalna aplikacja fanowska, niezwiązana z Formułą 1 ani FIA. Wyniki od 1950 r.:{' '}
+          <a href="https://github.com/f1db/f1db" target="_blank" rel="noreferrer">
+            F1DB
+          </a>{' '}
+          (CC BY 4.0, aktualizowane co noc); najnowszy wyścig i okrążenia:{' '}
           <a href="https://github.com/jolpica/jolpica-f1" target="_blank" rel="noreferrer">
             Jolpica F1
-          </a>{' '}
-          (następca Ergast). Godziny w Twojej strefie czasowej.
+          </a>
+          ; pozycje na torze:{' '}
+          <a href="https://openf1.org" target="_blank" rel="noreferrer">
+            OpenF1
+          </a>
+          ; biografie: Wikipedia (CC BY-SA 4.0). Godziny w Twojej strefie czasowej.
         </p>
       </footer>
     </div>

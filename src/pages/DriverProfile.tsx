@@ -24,9 +24,8 @@ function age(dob?: string) {
   return a
 }
 
-function Biography({ url }: { url?: string }) {
-  const { data: bio, loading } = useAsync(() => getDriverBio(url), [url])
-  if (!url) return null
+function Biography({ url, name }: { url?: string; name: string }) {
+  const { data: bio, loading } = useAsync(() => getDriverBio(url, name), [url, name])
   if (loading)
     return (
       <section className="card bio">
@@ -179,7 +178,7 @@ export default function DriverProfile() {
             : ` Dla ${estimated} ${plural(estimated, 'sezonu', 'sezonów', 'sezonów')} serwer wyników odmówił (limit zapytań) – punkty policzone z wyników wyścigów (bez sprintów), odśwież stronę później.`)}
       </p>
 
-      <Biography url={driver.url} />
+      <Biography url={driver.url} name={`${driver.givenName} ${driver.familyName}`} />
 
       {chart.length > 1 && (
         <section className="card">
