@@ -52,6 +52,8 @@ describe('ekrany aplikacji (dane testowe)', () => {
     expect(await screen.findByRole('heading', { name: 'Lando Norris' }, T)).toBeInTheDocument()
     expect(screen.getByText('Starty')).toBeInTheDocument()
     expect(screen.getByText('Sezon po sezonie')).toBeInTheDocument()
+    expect(await screen.findByText(/Lando Norris – brytyjski kierowca wyścigowy/, {}, T)).toBeInTheDocument()
+    expect(screen.getByText('CC BY-SA 4.0')).toBeInTheDocument()
   })
 
   it('Symulacja: wieża czasowa z 20 kierowcami i przyciskiem startu', async () => {

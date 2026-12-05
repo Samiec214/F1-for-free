@@ -298,3 +298,7 @@ table.results { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
   .profile-number { font-size: 8rem; }
   .mini-standings li { grid-template-columns: 30px 1fr 60px 40px; }
 }
+
+.bio p { line-height: 1.65; margin: 0 0 12px; max-width: 75ch; }
+.bio .bio-source { margin: 16px 0 0; }
+.bio .bio-source a { color: var(--accent-2); }

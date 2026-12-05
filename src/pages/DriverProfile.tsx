@@ -1,6 +1,7 @@
 import { Link, useParams } from 'react-router-dom'
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { getDriver, getDriverCareerResults, getDriverSeasonStandings } from '../api/f1'
+import { getDriverBio } from '../api/wiki'
 import type { Constructor } from '../api/types'
 import { DriverAvatar, Empty, ErrorBox, Flag, Loader, PageHeader, PosBadge, Stat, TeamTag } from '../components/ui'
 import { useAsync } from '../hooks/useAsync'
@@ -23,6 +24,41 @@ function age(dob?: string) {
   let a = now.getFullYear() - d.getFullYear()
   if (now < new Date(now.getFullYear(), d.getMonth(), d.getDate())) a--
   return a
+}
+
+function Biography({ url }: { url?: string }) {
+  const { data: bio, loading } = useAsync(() => getDriverBio(url), [url])
+  if (!url) return null
+  if (loading)
+    return (
+      <section className="card bio">
+        <h2>Biografia</h2>
+        <p className="muted">Wczytuję biografię z Wikipedii…</p>
+      </section>
+    )
+  if (!bio) return null
+  return (
+    <section className="card bio" lang={bio.lang}>
+      <div className="card-head">
+        <h2>Biografia</h2>
+        {bio.lang === 'en' && <span className="muted small">Brak artykułu po polsku – wersja angielska</span>}
+      </div>
+      {bio.paragraphs.map((p, i) => (
+        <p key={i}>{p}</p>
+      ))}
+      <p className="muted small bio-source">
+        Źródło:{' '}
+        <a href={bio.url} target="_blank" rel="noreferrer">
+          Wikipedia – „{bio.title}”
+        </a>
+        , licencja{' '}
+        <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.pl" target="_blank" rel="noreferrer">
+          CC BY-SA 4.0
+        </a>
+        . Tekst skrócony do wstępu artykułu.
+      </p>
+    </section>
+  )
 }
 
 export default function DriverProfile() {
@@ -98,6 +134,8 @@ export default function DriverProfile() {
         * Pole position liczone jako start z pierwszego pola.
         {first && ` Debiut: ${first.race.raceName} ${first.race.season}.`}
       </p>
+
+      <Biography url={driver.url} />
 
       {chart.length > 1 && (
         <section className="card">
