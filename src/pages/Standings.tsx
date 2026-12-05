@@ -1,7 +1,7 @@
 import { useParams, useSearchParams } from 'react-router-dom'
 import { getConstructorStandings, getDriverStandings, getSeasonResults } from '../api/f1'
 import PointsChart from '../components/PointsChart'
-import { DriverAvatar, DriverLink, Empty, ErrorBox, Flag, Loader, PageHeader, PosBadge, Tabs, TeamTag } from '../components/ui'
+import { DriverAvatar, DriverLink, Empty, ErrorBox, Flag, Loader, PageHeader, LogoCredits, PosBadge, Tabs, TeamBadge, TeamTag } from '../components/ui'
 import { useAsync } from '../hooks/useAsync'
 import { useCurrentSeason } from '../season'
 import { pointsProgression } from '../lib/progression'
@@ -114,6 +114,7 @@ export default function Standings() {
         ) : !cList.length ? (
           <Empty>Brak klasyfikacji konstruktorów dla tego sezonu.</Empty>
         ) : (
+          <>
           <div className="table-wrap">
             <table className="results">
               <thead>
@@ -132,7 +133,11 @@ export default function Standings() {
                       <PosBadge pos={c.positionText} />
                     </td>
                     <td>
-                      <Flag nationality={c.Constructor.nationality} /> <TeamTag team={c.Constructor} />
+                      <span className="team-cell">
+                        <TeamBadge team={c.Constructor} />
+                        <TeamTag team={c.Constructor} />
+                        <Flag nationality={c.Constructor.nationality} />
+                      </span>
                     </td>
                     <td className="num">{c.wins}</td>
                     <td className="num hide-sm muted">{cLeader - Number(c.points) > 0 ? `−${cLeader - Number(c.points)}` : '–'}</td>
@@ -144,6 +149,8 @@ export default function Standings() {
               </tbody>
             </table>
           </div>
+          <LogoCredits ids={cList.map((c) => c.Constructor.constructorId)} />
+          </>
         )}
       </section>
     </>

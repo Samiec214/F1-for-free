@@ -309,3 +309,11 @@ table.results { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
 .photo-credit { margin-top: 6px; font-size: 0.72rem; color: var(--muted); max-width: 260px; }
 .photo-credit a { color: inherit; text-decoration: underline; text-decoration-color: rgba(255,255,255,0.25); }
 .profile-photo { display: flex; flex-direction: column; align-items: center; text-align: center; }
+.team-badge { flex: none; display: inline-grid; place-items: center; border-radius: 8px; vertical-align: middle; font-weight: 900; letter-spacing: 0.04em; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,0.45); background: linear-gradient(135deg, color-mix(in srgb, var(--team) 85%, #fff 10%), color-mix(in srgb, var(--team) 45%, #0b0b0f)); box-shadow: inset 0 0 0 1px rgba(255,255,255,0.18), 0 4px 12px -6px var(--team); }
+.team-badge.logo { background: #fff; padding: 3px 5px; box-shadow: inset 0 0 0 1px rgba(0,0,0,0.08), 0 0 0 1px color-mix(in srgb, var(--team) 60%, transparent), 0 4px 12px -6px var(--team); }
+.team-badge.logo img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
+.team-cell { display: inline-flex; align-items: center; gap: 10px; }
+.team-cell .team-tag { margin-right: 0; }
+.logo-credits { padding: 10px 20px 14px; margin: 0; }
+.logo-credits a { color: inherit; text-decoration: underline; text-decoration-color: rgba(255,255,255,0.25); }
+.mini-standings .team-badge { margin-right: 2px; }
