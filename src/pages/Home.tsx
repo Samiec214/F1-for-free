@@ -124,7 +124,7 @@ export default function Home() {
                 if (!r) return null
                 return (
                   <div key={i} className={`podium-step p${i + 1}`} style={{ ['--team' as string]: teamColor(r.Constructor.constructorId) }}>
-                    <DriverAvatar driver={r.Driver} team={r.Constructor} size={i === 0 ? 64 : 52} />
+                    <DriverAvatar driver={r.Driver} team={r.Constructor} size={i === 0 ? 64 : 52} number={r.number} />
                     <DriverLink driver={r.Driver} short />
                     <span className="muted small">{r.Constructor.name}</span>
                     <span className="small">{i === 0 ? r.Time?.time ?? statusPl(r.status) : r.Time?.time ?? statusPl(r.status)}</span>

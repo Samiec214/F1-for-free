@@ -72,9 +72,20 @@ function writeCache(key: string, data: MRData, ttl: number) {
 }
 
 async function doFetch(url: string, attempt = 0): Promise<MRData> {
-  const res = await schedule(() => fetch(url))
+  let res: Response
+  try {
+    res = await schedule(() => fetch(url))
+  } catch (e) {
+    // Przy przekroczeniu limitu serwer odpowiada 429 bez nagłówków CORS,
+    // więc przeglądarka zgłasza zwykły błąd sieci – ponawiamy z rosnącą przerwą.
+    if (attempt < 4) {
+      await sleep(2000 * (attempt + 1))
+      return doFetch(url, attempt + 1)
+    }
+    throw new Error('Brak połączenia z serwerem wyników albo przekroczony limit zapytań', { cause: e })
+  }
   if (res.status === 429 && attempt < 4) {
-    await sleep(1500 * (attempt + 1))
+    await sleep(2000 * (attempt + 1))
     return doFetch(url, attempt + 1)
   }
   if (!res.ok) throw new Error(`Błąd API (${res.status})`)

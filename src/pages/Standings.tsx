@@ -3,6 +3,7 @@ import { getConstructorStandings, getDriverStandings, getSeasonResults } from '.
 import PointsChart from '../components/PointsChart'
 import { DriverAvatar, DriverLink, Empty, ErrorBox, Flag, Loader, PageHeader, PosBadge, Tabs, TeamTag } from '../components/ui'
 import { useAsync } from '../hooks/useAsync'
+import { useCurrentSeason } from '../season'
 import { pointsProgression } from '../lib/progression'
 import { teamColor } from '../lib/teams'
 
@@ -12,6 +13,8 @@ export default function Standings() {
   const { season = '' } = useParams()
   const [params, setParams] = useSearchParams()
   const tab = (params.get('tab') as Tab) || 'kierowcy'
+  // Obecne numery startowe pokazujemy tylko dla bieżącego sezonu.
+  const isCurrent = season === useCurrentSeason()
 
   const drivers = useAsync(() => getDriverStandings(season), [season])
   const constructors = useAsync(() => getConstructorStandings(season), [season])
@@ -84,7 +87,7 @@ export default function Standings() {
                         <PosBadge pos={d.positionText} />
                       </td>
                       <td className="driver-cell">
-                        <DriverAvatar driver={d.Driver} team={d.Constructors.at(-1)} size={34} />
+                        <DriverAvatar driver={d.Driver} team={d.Constructors.at(-1)} size={34} number={isCurrent ? d.Driver.permanentNumber : undefined} />
                         <Flag nationality={d.Driver.nationality} />
                         <DriverLink driver={d.Driver} />
                       </td>

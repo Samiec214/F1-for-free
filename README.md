@@ -65,9 +65,9 @@ npm run test:live  # testy na prawdziwym API Jolpica (wymaga internetu)
 npm run audit      # pełny audyt 1950–dziś: kalendarze, daty, zwycięzcy, mistrzowie, mapy (raport: audit-report.md)
 ```
 
-GitHub Actions (`.github/workflows/ci.yml`) uruchamia lint, sprawdzenie typów, oba zestawy testów i build przy każdym PR,
-a dodatkowo co poniedziałek sprawdza, czy publiczne API nadal zwraca dane w oczekiwanym formacie.
-Audyt historyczny (`.github/workflows/audit.yml`) działa raz w miesiącu i przy zmianach danych torów; raport trafia do podsumowania uruchomienia.
+GitHub Actions (`.github/workflows/ci.yml`) uruchamia lint, sprawdzenie typów, testy na danych testowych i build przy każdym PR.
+API Jolpica odrzuca zapytania z serwerów GitHub Actions (HTTP 403), dlatego `npm run test:live` i `npm run audit`
+uruchamia się lokalnie, z domowego internetu.
 
 Mapy torów w symulacji pokazujemy tylko dla sezonów, w których tor miał ten sam układ co mapa, i z poprawnym kierunkiem jazdy
 (`scripts/circuits.py`). Dla starszych układów symulacja pokazuje schemat.
