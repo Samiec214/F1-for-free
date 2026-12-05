@@ -12,6 +12,7 @@ const names = [['Lando','Norris','NOR','4','British'],['Oscar','Piastri','PIA','
 export const drivers = names.map(([g,f,c,n,nat]) => ({driverId: f.toLowerCase(), permanentNumber:n, code:c, givenName:g, familyName:f, dateOfBirth:'2000-05-10', nationality:nat, url:'https://en.wikipedia.org'}))
 const teamOf = (i) => ({constructorId: teams[Math.floor(i/2)][0], name: teams[Math.floor(i/2)][1], nationality:'British'})
 const circuits = [['bahrain','Bahrain','Sakhir','Bahrain'],['jeddah','Saudi Arabian','Jeddah','Saudi Arabia'],['albert_park','Australian','Melbourne','Australia'],['suzuka','Japanese','Suzuka','Japan'],['monaco','Monaco','Monte-Carlo','Monaco'],['silverstone','British','Silverstone','UK'],['monza','Italian','Monza','Italy'],['interlagos','São Paulo','São Paulo','Brazil'],['vegas','Las Vegas','Las Vegas','USA'],['losail','Qatar','Lusail','Qatar'],['yas_marina','Abu Dhabi','Abu Dhabi','UAE']]
+const COORDS = {"bahrain": [26.0322, 50.5141], "jeddah": [21.6389, 39.1027], "albert_park": [-37.8459, 144.9704], "suzuka": [34.8446, 136.5328], "monaco": [43.7372, 7.4253], "silverstone": [52.0718, -1.0164], "monza": [45.6234, 9.2865], "interlagos": [-23.701, -46.698], "vegas": [36.1164, -115.1657], "losail": [25.4917, 51.4543], "yas_marina": [24.4694, 54.6056]}
 const PTS = [25,18,15,12,10,8,6,4,2,1]
 let seed = 7; const rnd = () => (seed = (seed*16807)%2147483647)/2147483647
 export function schedule(season){
@@ -19,7 +20,7 @@ export function schedule(season){
   return circuits.map((c,i)=>{
     const d = new Date(start + i*24*86400e3)
     const ds = (o)=> new Date(d.getTime()+o*86400e3).toISOString().slice(0,10)
-    const r = {season:String(season), round:String(i+1), raceName:`${c[1]} Grand Prix`, Circuit:{circuitId:c[0], circuitName:`${c[2]} Circuit`, Location:{lat:'0',long:'0',locality:c[2],country:c[3]}},
+    const r = {season:String(season), round:String(i+1), raceName:`${c[1]} Grand Prix`, Circuit:{circuitId:c[0], circuitName:`${c[2]} Circuit`, Location:{lat:String(COORDS[c[0]][0]),long:String(COORDS[c[0]][1]),locality:c[2],country:c[3]}},
       date: ds(0), time:'14:00:00Z', FirstPractice:{date:ds(-2),time:'11:30:00Z'}, Qualifying:{date:ds(-1),time:'15:00:00Z'}}
     if (i%3===1){ r.SprintQualifying={date:ds(-2),time:'15:30:00Z'}; r.Sprint={date:ds(-1),time:'10:30:00Z'} } else { r.SecondPractice={date:ds(-2),time:'15:00:00Z'}; r.ThirdPractice={date:ds(-1),time:'11:30:00Z'} }
     return r

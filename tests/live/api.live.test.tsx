@@ -10,6 +10,7 @@ import {
   getSeasonResults,
   getDriverStandings,
 } from '../../src/api/f1'
+import { findCircuit } from '../../src/lib/circuits'
 import { buildReplay, stateAt } from '../../src/lib/replay'
 import { teamColor } from '../../src/lib/teams'
 
@@ -53,6 +54,12 @@ describe('prawdziwe dane z API Jolpica', () => {
     const end = stateAt(model, model.duration + 1)
     expect(end.slice(0, 3).map((c) => c.d.id)).toEqual(['max_verstappen', 'perez', 'alonso'])
     expect(model.events.some((e) => e.kind === 'pit')).toBe(true)
+  })
+
+  it('każdy tor sezonu 2023 ma mapę', async () => {
+    const races = await getSchedule('2023')
+    const missing = races.filter((r) => !findCircuit(r.Circuit.Location.lat, r.Circuit.Location.long)).map((r) => r.Circuit.circuitId)
+    expect(missing).toEqual([])
   })
 
   it('profil: Hamilton ma 7 tytułów', async () => {

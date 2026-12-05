@@ -5,6 +5,7 @@ import { getLaps, getPitStops, getRaceResults, getSchedule } from '../api/f1'
 import { Empty, ErrorBox, Flag, Loader, PageHeader } from '../components/ui'
 import { useAsync } from '../hooks/useAsync'
 import { fmtLap, raceDate, weekendRange } from '../lib/format'
+import { findCircuit, pointAt, type TrackGeometry } from '../lib/circuits'
 import { buildReplay, stateAt, type ReplayModel } from '../lib/replay'
 import { teamColor } from '../lib/teams'
 import { useCurrentSeason } from '../season'
@@ -88,36 +89,70 @@ function useReplayData(season: string, round: string) {
   return { ...state, progress }
 }
 
-function Track({ model, t }: { model: ReplayModel; t: number }) {
+function Track({ model, t, track }: { model: ReplayModel; t: number; track: TrackGeometry | null }) {
   const cars = stateAt(model, t)
+  const leader = cars[0]
+  const lapNo = Math.min(model.totalLaps, (leader?.lap ?? 0) + (leader?.done ? 0 : 1))
+  const frac = (c: (typeof cars)[number]) => (c.done ? 0 : c.progress - Math.floor(c.progress))
+
+  if (track) {
+    const { shape } = track
+    const pad = 70
+    const [sx, sy] = shape.path[0]
+    const [nx, ny] = shape.path[1]
+    const ang = (Math.atan2(ny - sy, nx - sx) * 180) / Math.PI
+    return (
+      <div className="track-wrap">
+        <svg viewBox={`${-pad} ${-pad} ${shape.w + pad * 2} ${shape.h + pad * 2}`} className="track real">
+          <path d={track.d} className="track-outline" />
+          <path d={track.d} className="track-surface" />
+          <path d={track.d} className="track-center" />
+          {/* linia start/meta */}
+          <g transform={`translate(${sx},${sy}) rotate(${ang + 90})`}>
+            <rect x={-22} y={-4} width={44} height={8} className="finish-line" />
+          </g>
+          {[...cars].reverse().map((c) => {
+            if (c.out) return null
+            const [x, y] = pointAt(track, frac(c))
+            const idx = cars.indexOf(c)
+            return (
+              <g key={c.d.id} transform={`translate(${x},${y})`} className="car">
+                {c.inPit && <circle r={26} className="pit-ring" />}
+                <circle r={idx === 0 ? 19 : 15} fill={c.d.color} stroke="#0b0b0f" strokeWidth={5} />
+                {idx < 3 && (
+                  <text y={-28} textAnchor="middle" className="car-label">
+                    {c.d.code}
+                  </text>
+                )}
+              </g>
+            )
+          })}
+        </svg>
+        <div className="track-info">
+          <b>{lapNo}</b>
+          <span>/ {model.totalLaps} okr.</span>
+        </div>
+      </div>
+    )
+  }
+
+  // Zapas: schematyczny owal, gdy nie mamy mapy danego toru (np. tory historyczne).
   const R = 120
   return (
     <svg viewBox="-160 -160 320 320" className="track">
-      <defs>
-        <linearGradient id="trk" x1="0" x2="1">
-          <stop offset="0" stopColor="#2b2d36" />
-          <stop offset="1" stopColor="#1b1c23" />
-        </linearGradient>
-      </defs>
-      <circle r={R} fill="none" stroke="url(#trk)" strokeWidth={26} />
+      <circle r={R} fill="none" stroke="#24262f" strokeWidth={26} />
       <circle r={R} fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth={1} strokeDasharray="4 8" />
-      {/* linia start/meta */}
       <line x1={0} y1={-R - 14} x2={0} y2={-R + 14} stroke="#fff" strokeWidth={3} strokeDasharray="3 3" />
-      {/* aleja serwisowa */}
-      <path d={`M -40 ${-R + 26} A ${R - 26} ${R - 26} 0 0 1 40 ${-R + 26}`} fill="none" stroke="#e10600" strokeOpacity={0.4} strokeWidth={4} />
       {[...cars].reverse().map((c) => {
         if (c.out) return null
-        const frac = c.done ? 0 : c.progress - Math.floor(c.progress)
-        const a = frac * Math.PI * 2 - Math.PI / 2
+        const a = frac(c) * Math.PI * 2 - Math.PI / 2
         const r = c.inPit ? R - 26 : R
-        const x = Math.cos(a) * r
-        const y = Math.sin(a) * r
-        const isLeader = c === cars[0]
+        const idx = cars.indexOf(c)
         return (
-          <g key={c.d.id} transform={`translate(${x},${y})`} className="car">
-            <circle r={isLeader ? 8 : 6.5} fill={c.d.color} stroke="#0b0b0f" strokeWidth={2} />
-            {cars.indexOf(c) < 3 && (
-              <text y={-12} textAnchor="middle" className="car-label">
+          <g key={c.d.id} transform={`translate(${Math.cos(a) * r},${Math.sin(a) * r})`} className="car">
+            <circle r={idx === 0 ? 8 : 6.5} fill={c.d.color} stroke="#0b0b0f" strokeWidth={2} />
+            {idx < 3 && (
+              <text y={-12} textAnchor="middle" className="car-label small-label">
                 {c.d.code}
               </text>
             )}
@@ -125,7 +160,7 @@ function Track({ model, t }: { model: ReplayModel; t: number }) {
         )
       })}
       <text y={-6} textAnchor="middle" className="track-lap">
-        {Math.min(model.totalLaps, (cars[0]?.lap ?? 0) + (cars[0]?.done ? 0 : 1))}
+        {lapNo}
       </text>
       <text y={16} textAnchor="middle" className="track-lap-sub">
         / {model.totalLaps} okr.
@@ -273,6 +308,7 @@ export default function Replay() {
   if (error) return <ErrorBox error={error} />
   if (!data) return <Empty>Ten wyścig jeszcze się nie odbył albo nie ma wyników.</Empty>
   const { race } = data
+  const track = findCircuit(race.Circuit.Location.lat, race.Circuit.Location.long)
   if (!model)
     return (
       <Empty>
@@ -306,13 +342,15 @@ export default function Replay() {
         }
       >
         <p className="muted">
-          {race.Circuit.circuitName} · odtworzenie z czasów okrążeń (bez wideo) · Spacja: start/pauza, ←/→: okrążenie
+          {race.Circuit.circuitName} · odtworzenie z czasów okrążeń (bez wideo)
+          <span className="hide-sm"> · Spacja: start/pauza, ←/→: okrążenie</span>
         </p>
       </PageHeader>
 
       <div className="controls card">
-        <button className="btn primary play" onClick={() => (t >= model.duration ? (setT(0), setPlaying(true)) : setPlaying((p) => !p))}>
-          {playing ? '❚❚ Pauza' : t >= model.duration ? '↺ Od nowa' : '▶ Start'}
+        <button className="btn primary play" aria-label={playing ? 'Pauza' : 'Start'} onClick={() => (t >= model.duration ? (setT(0), setPlaying(true)) : setPlaying((p) => !p))}>
+          <span aria-hidden>{playing ? '❚❚' : t >= model.duration ? '↺' : '▶'}</span>
+          <span className="play-label">{playing ? 'Pauza' : t >= model.duration ? 'Od nowa' : 'Start'}</span>
         </button>
         <div className="scrub">
           <input
@@ -355,8 +393,12 @@ export default function Replay() {
         </section>
         <div className="replay-side">
           <section className="card track-card">
-            <Track model={model} t={t} />
-            <p className="muted small center">Schematyczny tor – pozycje liczone z czasów okrążeń.</p>
+            <Track model={model} t={t} track={track} />
+            <p className="muted small center">
+              {track
+                ? `${track.shape.name} · pozycje liczone z czasów okrążeń`
+                : 'Brak mapy tego toru – schemat. Pozycje liczone z czasów okrążeń.'}
+            </p>
           </section>
           <section className="card">
             <div className="card-head">
