@@ -242,9 +242,10 @@ table.results { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
 .pit-badge { background: var(--gold); color: #1a1300; padding: 1px 6px; border-radius: 5px; font-family: var(--font); }
 .track-card { display: grid; place-items: center; }
 .track { width: 100%; max-width: 380px; }
-.track .car { transition: transform 0.12s linear; }
+.track .car { transition: none; }
 .play-label { margin-left: 2px; }
-.track .car.live { transition: transform 0.25s linear; }
+/* bez przejścia CSS: przy szybkim odtwarzaniu skracało zakręty przez środek toru */
+.track .car.live { transition: none; }
 .live-loading { position: absolute; right: 8px; top: 4px; font-size: 0.78rem; color: var(--gold); }
 .track-wrap { position: relative; width: 100%; }
 .track.real { display: block; width: 100%; max-height: 460px; margin: 0 auto; }

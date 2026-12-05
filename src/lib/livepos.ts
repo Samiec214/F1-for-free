@@ -7,6 +7,78 @@ interface Series {
   t: number[]
   x: number[]
   y: number[]
+  /** położenie wzdłuż toru (rzut na linię toru) i odległość od niej – liczone, gdy znamy tor */
+  s?: number[]
+  off?: number[]
+}
+
+/** Dalej niż tyle (jednostki OpenF1, ok. dm) od linii toru = aleja serwisowa / garaż – bez przyciągania. */
+const OFF_TRACK = 300
+
+/** Linia toru w układzie OpenF1 z długością narastającą – pozwala przesuwać kropki wzdłuż toru. */
+export class TrackPath {
+  readonly x: number[]
+  readonly y: number[]
+  readonly cum: number[]
+  readonly len: number
+
+  constructor(points: { x: number; y: number }[]) {
+    this.x = points.map((p) => p.x)
+    this.y = points.map((p) => p.y)
+    this.cum = [0]
+    for (let i = 1; i <= this.x.length; i++) {
+      const j = i % this.x.length // zamknięta pętla
+      this.cum.push(this.cum[i - 1] + Math.hypot(this.x[j] - this.x[i - 1], this.y[j] - this.y[i - 1]))
+    }
+    this.len = this.cum[this.cum.length - 1] || 1
+  }
+
+  /** Rzut punktu na linię toru: [położenie wzdłuż toru, odległość od linii]. */
+  project(px: number, py: number): [number, number] {
+    const n = this.x.length
+    let best = Infinity
+    let bestS = 0
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n
+      const ax = this.x[i]
+      const ay = this.y[i]
+      const dx = this.x[j] - ax
+      const dy = this.y[j] - ay
+      const l2 = dx * dx + dy * dy || 1
+      const k = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / l2))
+      const qx = ax + dx * k
+      const qy = ay + dy * k
+      const d2 = (px - qx) ** 2 + (py - qy) ** 2
+      if (d2 < best) {
+        best = d2
+        bestS = this.cum[i] + (this.cum[i + 1] - this.cum[i]) * k
+      }
+    }
+    return [bestS, Math.sqrt(best)]
+  }
+
+  /** Punkt na torze w danym położeniu (z zawinięciem okrążenia). */
+  pointAt(sPos: number): [number, number] {
+    const s = ((sPos % this.len) + this.len) % this.len
+    let lo = 0
+    let hi = this.cum.length - 1
+    while (lo < hi - 1) {
+      const mid = (lo + hi) >> 1
+      if (this.cum[mid] <= s) lo = mid
+      else hi = mid
+    }
+    const j = (lo + 1) % this.x.length
+    const k = (s - this.cum[lo]) / (this.cum[lo + 1] - this.cum[lo] || 1)
+    return [this.x[lo] + (this.x[j] - this.x[lo]) * k, this.y[lo] + (this.y[j] - this.y[lo]) * k]
+  }
+
+  /** Najkrótsza różnica położeń na pętli (do przodu lub do tyłu). */
+  delta(from: number, to: number) {
+    let d = to - from
+    if (d > this.len / 2) d -= this.len
+    if (d < -this.len / 2) d += this.len
+    return d
+  }
 }
 
 /** Prawdziwe pozycje bolidów (x, y) w czasie, wczytywane z OpenF1 na bieżąco podczas odtwarzania. */
@@ -15,10 +87,12 @@ export class LivePositions {
   private listeners = new Set<() => void>()
   readonly sessionKey: number
   readonly startMs: number
+  readonly track?: TrackPath
 
-  constructor(sessionKey: number, startMs: number) {
+  constructor(sessionKey: number, startMs: number, track?: TrackPath) {
     this.sessionKey = sessionKey
     this.startMs = startMs
+    this.track = track
   }
 
   onChange(fn: () => void) {
@@ -47,7 +121,7 @@ export class LivePositions {
     const from = this.startMs + i * CHUNK_MS
     getLocations(this.sessionKey, from, from + CHUNK_MS).then(
       (rows) => {
-        this.chunks.set(i, group(rows))
+        this.chunks.set(i, group(rows, this.track))
         this.listeners.forEach((fn) => fn())
       },
       () => {
@@ -57,27 +131,64 @@ export class LivePositions {
     )
   }
 
-  /** Interpolowana pozycja bolidu w chwili ms albo null, jeśli danych jeszcze nie ma. */
+  private series(i: number, driverNumber: number): Series | undefined {
+    const chunk = this.chunks.get(i)
+    return chunk instanceof Map ? chunk.get(driverNumber) : undefined
+  }
+
+  /**
+   * Interpolowana pozycja bolidu w chwili ms albo null, jeśli danych jeszcze nie ma.
+   * Między próbkami kropka jedzie wzdłuż linii toru (nie na skróty przez środek),
+   * a na granicy kawałków danych bierzemy próbkę z sąsiedniego kawałka.
+   */
   positionAt(driverNumber: number, ms: number): [number, number] | null {
-    const chunk = this.chunks.get(this.chunkIndex(ms))
-    if (!(chunk instanceof Map)) return null
-    const s = chunk.get(driverNumber)
+    const i = this.chunkIndex(ms)
+    const s = this.series(i, driverNumber)
     if (!s || !s.t.length) return null
-    let lo = 0
-    let hi = s.t.length - 1
-    if (ms <= s.t[0]) return [s.x[0], s.y[0]]
-    if (ms >= s.t[hi]) return [s.x[hi], s.y[hi]]
-    while (lo < hi - 1) {
-      const mid = (lo + hi) >> 1
-      if (s.t[mid] <= ms) lo = mid
-      else hi = mid
+    const last = s.t.length - 1
+    let a: [Series, number]
+    let b: [Series, number]
+    if (ms <= s.t[0]) {
+      const prev = this.series(i - 1, driverNumber)
+      if (!prev?.t.length) return this.sample(s, 0)
+      a = [prev, prev.t.length - 1]
+      b = [s, 0]
+    } else if (ms >= s.t[last]) {
+      const next = this.series(i + 1, driverNumber)
+      if (!next?.t.length) return this.sample(s, last)
+      a = [s, last]
+      b = [next, 0]
+    } else {
+      let lo = 0
+      let hi = last
+      while (lo < hi - 1) {
+        const mid = (lo + hi) >> 1
+        if (s.t[mid] <= ms) lo = mid
+        else hi = mid
+      }
+      a = [s, lo]
+      b = [s, hi]
     }
-    const k = (ms - s.t[lo]) / (s.t[hi] - s.t[lo] || 1)
-    return [s.x[lo] + (s.x[hi] - s.x[lo]) * k, s.y[lo] + (s.y[hi] - s.y[lo]) * k]
+    const [sa, ia] = a
+    const [sb, ib] = b
+    const span = sb.t[ib] - sa.t[ia]
+    // dłuższa przerwa w danych (np. postój w garażu) – nie zgadujemy trasy
+    if (span > 8000) return this.sample(ms - sa.t[ia] < sb.t[ib] - ms ? sa : sb, ms - sa.t[ia] < sb.t[ib] - ms ? ia : ib)
+    const k = (ms - sa.t[ia]) / (span || 1)
+    const tr = this.track
+    if (tr && sa.s && sb.s && sa.off![ia] < OFF_TRACK && sb.off![ib] < OFF_TRACK) {
+      return tr.pointAt(sa.s[ia] + tr.delta(sa.s[ia], sb.s[ib]) * k)
+    }
+    return [sa.x[ia] + (sb.x[ib] - sa.x[ia]) * k, sa.y[ia] + (sb.y[ib] - sa.y[ia]) * k]
+  }
+
+  private sample(s: Series, i: number): [number, number] {
+    if (this.track && s.s && s.off![i] < OFF_TRACK) return this.track.pointAt(s.s[i])
+    return [s.x[i], s.y[i]]
   }
 }
 
-function group(rows: OF1Location[]): Map<number, Series> {
+function group(rows: OF1Location[], track?: TrackPath): Map<number, Series> {
   const m = new Map<number, Series>()
   for (const r of rows) {
     if (r.x === 0 && r.y === 0) continue // brak sygnału
@@ -93,6 +204,11 @@ function group(rows: OF1Location[]): Map<number, Series> {
     s.t = idx.map((i) => s.t[i])
     s.x = idx.map((i) => s.x[i])
     s.y = idx.map((i) => s.y[i])
+    if (track) {
+      const proj = s.x.map((x, i) => track.project(x, s.y[i]))
+      s.s = proj.map((p) => p[0])
+      s.off = proj.map((p) => p[1])
+    }
   }
   return m
 }
@@ -151,5 +267,6 @@ export async function setupLive(
   const pts = await getLocations(session.session_key, from, from + clean.lap_duration * 1000, winnerNumber)
   const outline = buildOutline(pts)
   if (!outline) return null
-  return { live: new LivePositions(session.session_key, startMs), outline }
+  const track = new TrackPath(pts.filter((p) => p.x !== 0 || p.y !== 0))
+  return { live: new LivePositions(session.session_key, startMs, track), outline }
 }
