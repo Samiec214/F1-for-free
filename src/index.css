@@ -240,6 +240,8 @@ table.results { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
 .track { width: 100%; max-width: 380px; }
 .track .car { transition: transform 0.12s linear; }
 .play-label { margin-left: 2px; }
+.track .car.live { transition: transform 0.25s linear; }
+.live-loading { position: absolute; right: 8px; top: 4px; font-size: 0.78rem; color: var(--gold); }
 .track-wrap { position: relative; width: 100%; }
 .track.real { display: block; width: 100%; max-height: 460px; margin: 0 auto; }
 .track-outline { fill: none; stroke: #0b0b0f; stroke-width: 46; stroke-linejoin: round; stroke-linecap: round; }
