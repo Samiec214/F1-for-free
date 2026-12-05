@@ -5,7 +5,9 @@ import { getLaps, getPitStops, getRaceResults, getSchedule } from '../api/f1'
 import { Empty, ErrorBox, Flag, Loader, PageHeader } from '../components/ui'
 import { useAsync } from '../hooks/useAsync'
 import { fmtLap, raceDate, weekendRange } from '../lib/format'
+import { OPENF1_FIRST_SEASON } from '../api/openf1'
 import { findCircuit, pointAt, type TrackGeometry } from '../lib/circuits'
+import { setupLive, type LiveSetup } from '../lib/livepos'
 import { buildReplay, stateAt, type ReplayModel } from '../lib/replay'
 import { teamColor } from '../lib/teams'
 import { useCurrentSeason } from '../season'
@@ -87,6 +89,87 @@ function useReplayData(season: string, round: string) {
     return { race, model: buildReplay(laps, pits, race.Results, teamColor) }
   }, [season, round])
   return { ...state, progress }
+}
+
+type LiveState = { status: 'off' | 'loading' | 'error' } | { status: 'ready'; setup: LiveSetup }
+
+/** Prawdziwe pozycje z OpenF1 (wyścigi od 2023). Gdy się nie uda – zostaje mapa/schemat. */
+function useLive(season: string, raceDate: string | undefined, model: ReplayModel | null): LiveState {
+  const [state, setState] = useState<LiveState>({ status: 'off' })
+  const [, bump] = useState(0)
+  useEffect(() => {
+    if (!model || !raceDate || Number(season) < OPENF1_FIRST_SEASON) {
+      setState({ status: 'off' })
+      return
+    }
+    const winner = model.drivers.find((d) => d.finalPos === '1')
+    if (!winner || !winner.number || winner.cum.length < 2) return
+    let alive = true
+    let off: (() => void) | undefined
+    setState({ status: 'loading' })
+    setupLive(season, raceDate, winner.number, winner.cum[1]).then(
+      (setup) => {
+        if (!alive) return
+        if (!setup) return setState({ status: 'error' })
+        off = setup.live.onChange(() => bump((n) => n + 1))
+        setState({ status: 'ready', setup })
+      },
+      () => alive && setState({ status: 'error' }),
+    )
+    return () => {
+      alive = false
+      off?.()
+    }
+  }, [season, raceDate, model])
+  return state
+}
+
+function LiveTrack({ model, t, setup }: { model: ReplayModel; t: number; setup: LiveSetup }) {
+  const { live, outline } = setup
+  const ms = live.startMs + t * 1000
+  useEffect(() => live.ensure(ms), [live, Math.floor(ms / 10000)]) // eslint-disable-line react-hooks/exhaustive-deps
+  const cars = stateAt(model, t)
+  const leader = cars[0]
+  const lapNo = Math.min(model.totalLaps, (leader?.lap ?? 0) + (leader?.done ? 0 : 1))
+  const pad = 70
+  const [sx, sy] = outline.start
+  const ang = (Math.atan2(outline.next[1] - sy, outline.next[0] - sx) * 180) / Math.PI
+  const loading = !live.isLoaded(ms)
+  return (
+    <div className="track-wrap">
+      <svg viewBox={`${-pad} ${-pad} ${outline.w + pad * 2} ${outline.h + pad * 2}`} className="track real">
+        <path d={outline.d} className="track-outline" />
+        <path d={outline.d} className="track-surface" />
+        <path d={outline.d} className="track-center" />
+        <g transform={`translate(${sx},${sy}) rotate(${ang + 90})`}>
+          <rect x={-22} y={-4} width={44} height={8} className="finish-line" />
+        </g>
+        {[...cars].reverse().map((c) => {
+          if (c.out || (c.done && t > c.d.cum[c.d.cum.length - 1] + 60)) return null
+          const p = live.positionAt(c.d.number, ms)
+          if (!p) return null
+          const [x, y] = outline.toSvg(p[0], p[1])
+          const idx = cars.indexOf(c)
+          return (
+            <g key={c.d.id} transform={`translate(${x},${y})`} className="car live">
+              {c.inPit && <circle r={26} className="pit-ring" />}
+              <circle r={idx === 0 ? 19 : 15} fill={c.d.color} stroke="#0b0b0f" strokeWidth={5} />
+              {idx < 3 && (
+                <text y={-28} textAnchor="middle" className="car-label">
+                  {c.d.code}
+                </text>
+              )}
+            </g>
+          )
+        })}
+      </svg>
+      <div className="track-info">
+        <b>{lapNo}</b>
+        <span>/ {model.totalLaps} okr.</span>
+      </div>
+      {loading && <div className="live-loading">Wczytuję pozycje z OpenF1…</div>}
+    </div>
+  )
 }
 
 function Track({ model, t, track }: { model: ReplayModel; t: number; track: TrackGeometry | null }) {
@@ -253,6 +336,7 @@ export default function Replay() {
   const navigate = useNavigate()
   const { data, error, loading, progress } = useReplayData(season, round)
   const model = data?.model ?? null
+  const liveState = useLive(season, data?.race.date, model)
 
   const [t, setT] = useState(0)
   const [playing, setPlaying] = useState(false)
@@ -393,11 +477,19 @@ export default function Replay() {
         </section>
         <div className="replay-side">
           <section className="card track-card">
-            <Track model={model} t={t} track={track} />
+            {liveState.status === 'ready' ? (
+              <LiveTrack model={model} t={t} setup={liveState.setup} />
+            ) : (
+              <Track model={model} t={t} track={track} />
+            )}
             <p className="muted small center">
-              {track
-                ? `${track.shape.name} · pozycje liczone z czasów okrążeń`
-                : 'Brak dokładnej mapy toru w układzie z tego roku – schemat. Pozycje liczone z czasów okrążeń.'}
+              {liveState.status === 'ready'
+                ? 'Prawdziwe pozycje bolidów i kształt toru z OpenF1 (openf1.org)'
+                : liveState.status === 'loading'
+                  ? 'Łączę z OpenF1, żeby pokazać prawdziwe pozycje bolidów…'
+                  : track
+                    ? `${track.shape.name} · pozycje liczone z czasów okrążeń`
+                    : 'Brak dokładnej mapy toru w układzie z tego roku – schemat. Pozycje liczone z czasów okrążeń.'}
             </p>
           </section>
           <section className="card">

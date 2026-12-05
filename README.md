@@ -22,6 +22,7 @@ Dostępne są wszystkie sezony od 1950 r. (wybór sezonu w prawym górnym rogu).
 ## Źródła danych
 
 - Wyniki: [Jolpica F1](https://github.com/jolpica/jolpica-f1) (następca Ergast)
+- Prawdziwe pozycje bolidów i kształt toru w symulacji (wyścigi od 2023): [OpenF1](https://openf1.org) (darmowe dane historyczne, użytek niekomercyjny)
 - Kształty torów: [bacinger/f1-circuits](https://github.com/bacinger/f1-circuits) (licencja MIT, © Tomislav Bacinger), przeliczone do `src/data/circuits.json`
 
 ## Uruchomienie

@@ -3,6 +3,8 @@ import { parseLapTime } from './format'
 
 export interface ReplayDriver {
   id: string
+  /** numer startowy w tym wyścigu (do łączenia z OpenF1) */
+  number: number
   code: string
   name: string
   color: string
@@ -45,6 +47,7 @@ export function buildReplay(
   for (const r of results) {
     byId.set(r.Driver.driverId, {
       id: r.Driver.driverId,
+      number: Number(r.number),
       code: r.Driver.code ?? r.Driver.familyName.slice(0, 3).toUpperCase(),
       name: `${r.Driver.givenName} ${r.Driver.familyName}`,
       color: colorOf(r.Constructor.constructorId),

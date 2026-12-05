@@ -9,6 +9,7 @@ export function mockApi() {
     'fetch',
     vi.fn(async (url: string) => {
       calls.push(url)
+      if (url.includes('openf1')) return new Response('not found', { status: 404 })
       return new Response(JSON.stringify(handle(url)), { status: 200, headers: { 'content-type': 'application/json' } })
     }),
   )
