@@ -77,3 +77,16 @@ describe('searchTitle (kierowcy bez linku do Wikipedii)', () => {
     expect(await searchTitle('George Russell')).toBe('George Russell (racing driver)')
   })
 })
+
+describe('photoUrl', () => {
+  it('dobiera standardowy rozmiar miniatury Wikimedia (~2× rozmiar na ekranie)', async () => {
+    const { photoUrl } = await import('../src/api/photos')
+    const p = { title: 'X', src: 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/X.jpg/960px-X.jpg' }
+    expect(photoUrl(p, 34)).toMatch(/\/120px-X\.jpg$/)
+    expect(photoUrl(p, 110)).toMatch(/\/250px-X\.jpg$/)
+    expect(photoUrl(p, 150)).toMatch(/\/330px-X\.jpg$/)
+    expect(photoUrl(p, 600)).toMatch(/\/960px-X\.jpg$/)
+    expect(photoUrl({ title: 'Y', src: 'https://upload.wikimedia.org/wikipedia/commons/a/ab/Y.jpg' }, 34)).toMatch(/Y\.jpg$/)
+    expect(photoUrl({ title: 'Z' }, 34)).toBeUndefined()
+  })
+})

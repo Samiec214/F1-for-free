@@ -1,5 +1,6 @@
-import type { ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
+import { loadPhotos, photoNow, photoUrl, type Photo } from '../api/photos'
 import type { Constructor, Driver } from '../api/types'
 import { countryFlag, nationalityFlag } from '../lib/flags'
 import { teamColor } from '../lib/teams'
@@ -69,13 +70,27 @@ export function TeamTag({ team }: { team?: Constructor }) {
 export function DriverAvatar({ driver, team, size = 44, number }: { driver: Driver; team?: Constructor; size?: number; number?: string }) {
   const color = teamColor(team?.constructorId)
   const initials = (driver.code ?? `${driver.givenName[0]}${driver.familyName.slice(0, 2)}`).toUpperCase()
+  const [photo, setPhoto] = useState<Photo | undefined>(() => photoNow(driver.driverId))
+  const [broken, setBroken] = useState(false)
+  useEffect(() => {
+    let alive = true
+    loadPhotos().then((m) => alive && setPhoto(m[driver.driverId]))
+    return () => {
+      alive = false
+    }
+  }, [driver.driverId])
+  const src = photo && !broken ? photoUrl(photo, size) : undefined
   return (
     <div
-      className="avatar"
+      className={src ? 'avatar has-photo' : 'avatar'}
       style={{ ['--team' as string]: color, width: size, height: size, fontSize: size * 0.3 }}
       aria-hidden
     >
-      <span>{initials}</span>
+      {src ? (
+        <img src={src} alt="" loading="lazy" decoding="async" onError={() => setBroken(true)} />
+      ) : (
+        <span>{initials}</span>
+      )}
       {number && <em>{number}</em>}
     </div>
   )
