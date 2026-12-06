@@ -20,7 +20,7 @@ import urllib.request
 sys.path.insert(0, os.path.dirname(__file__))
 from build_news import OUT, UA, source_key  # noqa: E402
 
-MT = 'quickmt-en-pl-v9'  # zmiana wersji = ponowne tłumaczenie po poprawkach słownika
+MT = 'quickmt-en-pl-v10'  # zmiana wersji = ponowne tłumaczenie po poprawkach słownika
 MT_REPO = 'https://huggingface.co/quickmt/quickmt-en-pl/resolve/main/'
 MT_FILES = ['config.json', 'model.bin', 'source_vocabulary.json', 'target_vocabulary.json', 'src.spm.model', 'tgt.spm.model']
 MT_DIR = os.environ.get('NEWS_MT_DIR', os.path.expanduser('~/.cache/pitwall/quickmt-en-pl'))
@@ -32,6 +32,7 @@ TEAMS = r"(McLaren|Red Bull|Ferrari|Mercedes|Williams|Haas|Alpine|Aston Martin|R
 PLACES = (r"(Abu Dhabi|Yas Marina|Qatar|Las Vegas|Brazil|Interlagos|Mexico|Austin|Singapore|Baku|Monza|Zandvoort|Spa|"
           r"Hungary|Silverstone|Austria|Spielberg|Barcelona|Madrid|Monaco|Imola|Miami|Jeddah|Bahrain|Suzuka|Japan|"
           r"China|Shanghai|Melbourne|Australia|Canada|Montreal)")
+NUMBERS = 'one two three four five six seven eight nine ten eleven twelve'.split()
 # Słownik F1. PRE: angielski „język nagłówków” zamieniamy na pełniejsze zdania, które model rozumie.
 PRE = [
     # typografia: krzywe apostrofy myliły model („McLaren’s” zostawało po angielsku)
@@ -43,23 +44,27 @@ PRE = [
     (r"^Brown\b", 'Zak Brown'),
     (r"\b(\w+) on (?=[A-Z][\w']+(?:'s)? )", lambda m: m.group(0) if m.group(1)[0].islower() else m.group(1) + ' about '),
     # pole position, pole startowe, kwalifikacje
-    (r"\bpole-?sitters?\b", 'driver who started from pole position'),
-    (r"\bPole-?sitters?\b", 'Driver who started from pole position'),
+    (r"\bpole-?sitters?\b", 'driver who started in first place'),
+    (r"\bPole-?sitters?\b", 'Driver who started in first place'),
     (r"\bpole position\b", 'POLEPOS'),
     (r"\b[Pp]ole\b(?! credentials)", 'POLEPOS'),
     (r"\bPOLEPOS credentials\b", 'chances for POLEPOS'),
     (r"\bpole credentials\b", 'chances for POLEPOS'),
     (r"\bPOLEPOS lap\b", 'lap that gave him POLEPOS'),
-    (r"\bOFFICIAL GRID\b", 'OFFICIAL STARTING ORDER'),
-    (r"\b(starting )?grid\b(?! penalty| drop)", 'starting order'),
-    (r"\bGrid\b", 'Starting order'),
-    (r"\bon the starting order\b", 'in the starting order'),
-    (r"\bfront row\b", 'first row of the starting order'),
+    (r"\bOFFICIAL GRID\b", 'Official starting positions'),
+    (r"\b(full )?(official )?starting order\b", r'\1\2starting positions'),
+    (r"\b(starting )?grid\b(?! penalty| drop)", 'starting positions'),
+    (r"\bGrid\b", 'Starting positions'),
+    (r"\bon the starting positions\b", 'in the starting positions'),
+    (r"\bon the front row\b", 'in the first row at the start'),
+    (r"\bfront row\b", 'first row at the start'),
+    (r"\bopening lap\b", 'first lap'),
     (r"\bfinal flying lap\b", 'last fast lap'),
     (r"\bflying lap\b", 'fast lap'),
-    (r"\bat turn (\w+)\b", r'in corner number \1'),
-    (r"\bTurn (\d+)\b", r'corner number \1'),
-    (r"\btowing tactics\b", 'slipstream tactics'),
+    (r"\b(?:at|in) [Tt]urn (\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b",
+     lambda m: 'in the ' + ORDINALS[(int(m.group(1)) if m.group(1).isdigit() else NUMBERS.index(m.group(1)) + 1) - 1] + ' corner'),
+    (r"\btowing tactics\b", 'tactics of driving in the slipstream'),
+    (r"\bqualified behind (his teammate|his team mate|his team-mate|\w+)\b", r'was slower than \1 in qualifying'),
     (r"\b(after )?qualifying behind (his teammate|his team mate|his team-mate|\w+)( again)?\b",
      lambda m: f"{m.group(1) or ''}{m.group(2)} beat him in qualifying{m.group(3) or ''}"),
     (r"\bqualifying deficit\b", 'loss of time in qualifying'),
@@ -79,6 +84,7 @@ PRE = [
     (r"\b(penultimate|final|last)-lap (move|pass|overtake)\b", r'overtake on the \1 lap'),
     (r"\bwith a pass on\b", 'with an overtake on'),
     (r"\boverhauls\b", 'overtakes'),
+    (r"\bstorms to (\w+ )?(victory|win)\b", r'takes a \1victory'),
     (r"\bstorms to\b", 'drives to'),
     (r"\bsnatches\b", 'takes'),
     (r"\bsnatched\b", 'took'),
@@ -108,7 +114,7 @@ PRE = [
     (r"\b(hit with|given|handed)( a| an)? (post-race |grid |time |five-second |ten-second )?penalty\b", r'receives a \3penalty'),
     (r"\bstewards penali[sz]e\b", 'race judges punish'),
     (r"\b[Ss]tewards\b", lambda m: 'Race judges' if m.group(0)[0] == 'S' else 'race judges'),
-    (r"\b[Mm]arshal\b", lambda m: 'Track official' if m.group(0)[0] == 'M' else 'track official'),
+    (r"\b[Mm]arshals?\b", lambda m: ('T' if m.group(0)[0] == 'M' else 't') + 'rack worker' + ('s' if m.group(0).endswith('s') else '')),
     (r"\bslips to\b", 'drops to'),
     (r", dropping (\w+) (behind|to)\b", r', and \1 drops \2'),
     (r"\b(clinches|secures|seals) (\w+th|second|third|first)\b", r'finishes \2'),
@@ -128,6 +134,8 @@ PRE = [
     (r"'s slump\b", "'s drop in form"),
     (r"\bslump from\b", 'fall from'),
     (r"\b(ecstatic|delighted|happy) for\b", r'very happy for'),
+    (r"\becstatic\b", 'delighted'),
+    (r"\bstellar\b", 'excellent'),
     (r"\bglad to see the back of\b", 'glad to say goodbye to'),
     (r"\bborderline unsafe\b", 'almost dangerous'),
     (r"\blanding a dig at\b", 'criticising'),
@@ -174,6 +182,8 @@ POST = [
     (r"\bprzech(odzi|odząc|odził) na emeryturę\b", lambda m: {'odzi': 'odpada z wyścigu', 'odząc': 'odpadając z wyścigu', 'odził': 'odpadł z wyścigu'}[m.group(1)]),
     (r"\bprzeszedł na emeryturę\b", 'odpadł z wyścigu'),
     (r"\bz wyścigu z wyścigu\b", 'z wyścigu'),
+    (r"\b[Zz]amówieni\w* (startow\w+|rozpoczęcia)\b", lambda m: ('K' if m.group(0)[0] == 'Z' else 'k') + 'olejność startowa'),
+    (r"\bZAMÓWIENIE ROZPOCZĘCIA\b", 'KOLEJNOŚĆ STARTOWA'),
     (r"\b[Kk]ierowc(a|ą|ę|y|ę) [Dd]nia\b", lambda m: 'Kierowc' + m.group(1) + ' Dnia'),
     (r"\b[Kk]ierowcę weekendowego\b", 'Kierowcę Weekendu'),
     (r"\bna wybiegu\b", 'w padoku'),
