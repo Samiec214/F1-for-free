@@ -10,6 +10,8 @@ export interface NewsItem {
   tags: string[]
   /** Polskie tłumaczenie tytułu i zajawki (scripts/translate_news.py); brak = jeszcze tylko oryginał. */
   pl?: { title: string; excerpt: string }
+  /** miniatura dołączona przez wydawcę do wpisu RSS (pokazujemy z podpisem źródła i linkiem do artykułu) */
+  image?: string | null
 }
 export interface NewsFeed {
   updated: string

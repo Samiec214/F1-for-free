@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { getConstructorStandings, getDriverStandings, getLastRace, getSchedule } from '../api/f1'
 import type { Race } from '../api/types'
@@ -7,6 +8,8 @@ import { fmtSession, raceDate, raceSessions, statusPl, weekendRange } from '../l
 import { teamColor } from '../lib/teams'
 import { countN, raceNamePl } from '../lib/pl'
 import { NewsTeaser } from '../components/NewsTeaser'
+import { commonsPage, getArticlePhoto, getCredit, photoUrl } from '../api/photos'
+import { findCircuit } from '../lib/circuits'
 
 async function loadHome() {
   const schedule = await getSchedule('current')
@@ -50,6 +53,49 @@ function Countdown({ target }: { target: Date }) {
   )
 }
 
+const wiki = (title: string) => `https://en.wikipedia.org/wiki/${encodeURIComponent(title.replace(/ /g, '_'))}`
+
+/** Tło nagłówka: wolne zdjęcie z Wikipedii (Grand Prix, tor albo miasto) z podpisem autora i licencji. */
+function HeroPhoto({ race }: { race: Race }) {
+  const { data } = useAsync(async () => {
+    const series = race.url?.replace(/\/wiki\/\d{4}_/, '/wiki/')
+    const photo = await getArticlePhoto([race.url, series, race.Circuit.url, wiki(race.Circuit.Location.locality)]).catch(() => null)
+    if (!photo?.file) return null
+    const credit = await getCredit(photo.file).catch(() => ({}) as Awaited<ReturnType<typeof getCredit>>)
+    return { photo, credit }
+  }, [race.season, race.round])
+  const [loaded, setLoaded] = useState(false)
+  if (!data) return null
+  const { photo, credit } = data
+  return (
+    <>
+      <img
+        className={`hero-photo${loaded ? ' in' : ''}`}
+        src={photoUrl(photo, 800)}
+        alt=""
+        decoding="async"
+        onLoad={() => setLoaded(true)}
+      />
+      <a className="hero-credit" href={commonsPage(photo)} target="_blank" rel="noopener noreferrer">
+        Fot. {credit.artist ?? 'Wikimedia Commons'}
+        {credit.license ? `, ${credit.license}` : ''} · Wikimedia Commons
+      </a>
+    </>
+  )
+}
+
+/** Zarys toru (mapy z projektu f1-circuits, MIT). */
+function HeroTrack({ race }: { race: Race }) {
+  const g = findCircuit(race.Circuit.Location.lat, race.Circuit.Location.long, race.season, race.raceName)
+  if (!g) return null
+  return (
+    <svg className="hero-track" viewBox={`-40 -40 ${g.shape.w + 80} ${g.shape.h + 80}`} aria-hidden="true">
+      <path d={g.d} className="hero-track-glow" />
+      <path d={g.d} className="hero-track-line" />
+    </svg>
+  )
+}
+
 export default function Home() {
   const { data, error, loading } = useAsync(loadHome, [])
   const now = useNow(30000)
@@ -63,8 +109,10 @@ export default function Home() {
 
   return (
     <div className="home">
-      <section className="hero">
+      <section className={`hero${next ? ' has-photo' : ''}`}>
+        {next && <HeroPhoto race={next} />}
         <div className="hero-bg" />
+        {next && <HeroTrack race={next} />}
         {next ? (
           <div className="hero-content">
             <div className="kicker">
@@ -109,6 +157,8 @@ export default function Home() {
           </div>
         </div>
       </section>
+
+      <NewsTeaser />
 
       <div className="grid-2">
         {last && last.Results && (
@@ -183,7 +233,6 @@ export default function Home() {
           </ol>
         </section>
       </div>
-      <NewsTeaser />
     </div>
   )
 }
