@@ -20,7 +20,7 @@ import urllib.request
 sys.path.insert(0, os.path.dirname(__file__))
 from build_news import OUT, UA, source_key  # noqa: E402
 
-MT = 'quickmt-en-pl-v11'  # zmiana wersji = ponowne tłumaczenie po poprawkach słownika
+MT = 'quickmt-en-pl-v12'  # zmiana wersji = ponowne tłumaczenie po poprawkach słownika
 MT_REPO = 'https://huggingface.co/quickmt/quickmt-en-pl/resolve/main/'
 MT_FILES = ['config.json', 'model.bin', 'source_vocabulary.json', 'target_vocabulary.json', 'src.spm.model', 'tgt.spm.model']
 MT_DIR = os.environ.get('NEWS_MT_DIR', os.path.expanduser('~/.cache/pitwall/quickmt-en-pl'))
@@ -89,7 +89,8 @@ PRE = [
     (r"\bsnatches\b", 'takes'),
     (r"\bsnatched\b", 'took'),
     (PLACES + r" (?:GP )?(win|victory|thriller)\b", r'\2 in \1'),
-    (r"\bone of his great drives\b", 'one of his greatest races'),
+    (r"\bone of his great(est)? (drives|races)\b", 'one of his best performances'),
+    (r"\bhis great (drive|race)\b", 'his excellent performance'),
     (r"\bmakes major statement\b", 'sends a strong message'),
     (r"\bhero-to-zero drive\b", 'fall from hero to zero'),
     (r"\b(great|brilliant|stunning|superb|stellar) drive\b", r'\1 race'),
@@ -183,6 +184,11 @@ POST = [
     (r"\bprzech(odzi|odząc|odził) na emeryturę\b", lambda m: {'odzi': 'odpada z wyścigu', 'odząc': 'odpadając z wyścigu', 'odził': 'odpadł z wyścigu'}[m.group(1)]),
     (r"\bprzeszedł na emeryturę\b", 'odpadł z wyścigu'),
     (r"\bz wyścigu z wyścigu\b", 'z wyścigu'),
+    (r"\b[Pp]racownik (gąsienicowy|toru|torowy)\b", lambda m: ('P' if m.group(0)[0] == 'P' else 'p') + 'orządkowy'),
+    (r"\bmistrzostw(ach|a|ie) drużyn\b", lambda m: {'ach': 'klasyfikacji', 'a': 'klasyfikacja', 'ie': 'klasyfikacji'}[m.group(1)] + ' konstruktorów'),
+    (r"\bw rankingu\b", 'w klasyfikacji'),
+    (r"\b([Kk]ierowc\w+) (Red Bull|McLaren)\b(?!\w)", lambda m: f'{m.group(1)} {m.group(2)}a'),
+    (r"\b([Kk]ierowc\w+) Red Bull F1\b", r'\1 Red Bulla'),
     (r"\bw poślizgu\b", 'w cieniu aerodynamicznym'),
     (r"\b(\w+m) rogu\b", r'\1 zakręcie'),
     (r"\b[Zz]amówieni\w* (startow\w+|rozpoczęcia)\b", lambda m: ('K' if m.group(0)[0] == 'Z' else 'k') + 'olejność startowa'),
