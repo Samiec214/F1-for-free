@@ -69,6 +69,9 @@ export interface OF1Lap {
   date_start: string | null
   lap_duration: number | null
   is_pit_out_lap: boolean | null
+  duration_sector_1?: number | null
+  duration_sector_2?: number | null
+  duration_sector_3?: number | null
 }
 
 export interface OF1Location {

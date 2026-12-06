@@ -74,6 +74,48 @@ export function neutralPeriods(rc: OF1RaceControl[], totalLaps: number): Neutral
   return out.sort((a, b) => a.from - b.from)
 }
 
+/** Neutralizacje w czasie rzeczywistym (ms) – do kolorowania toru w symulacji. */
+export interface NeutralWindow {
+  kind: NeutralKind
+  from: number
+  to: number
+}
+
+export function neutralWindows(rc: OF1RaceControl[], endMs = Infinity): NeutralWindow[] {
+  const sorted = [...rc].sort((a, b) => a.date.localeCompare(b.date))
+  const out: NeutralWindow[] = []
+  const open: Partial<Record<NeutralKind, number>> = {}
+  const close = (k: NeutralKind, at: number) => {
+    if (open[k] != null) {
+      out.push({ kind: k, from: open[k]!, to: at })
+      delete open[k]
+    }
+  }
+  for (const m of sorted) {
+    const at = new Date(m.date).getTime()
+    const msg = m.message.toUpperCase()
+    if (msg.startsWith('VIRTUAL SAFETY CAR DEPLOYED')) open.VSC ??= at
+    else if (msg.startsWith('VIRTUAL SAFETY CAR ENDING')) close('VSC', at)
+    else if (msg.startsWith('SAFETY CAR DEPLOYED')) open.SC ??= at
+    else if (msg.startsWith('SAFETY CAR IN THIS LAP')) close('SC', at)
+    else if (m.flag === 'RED' && m.scope === 'Track') open.RED ??= at
+    else if ((m.flag === 'GREEN' || m.flag === 'CLEAR') && m.scope === 'Track') {
+      close('RED', at)
+      // zielona flaga po SC/VSC też kończy neutralizację
+      close('SC', at)
+      close('VSC', at)
+    }
+  }
+  for (const k of Object.keys(open) as NeutralKind[]) close(k, endMs)
+  return out.sort((a, b) => a.from - b.from)
+}
+
+/** Która neutralizacja trwa w danej chwili (czerwona flaga ma pierwszeństwo). */
+export function neutralAt(w: NeutralWindow[], ms: number): NeutralKind | null {
+  const now = w.filter((x) => ms >= x.from && ms < x.to).map((x) => x.kind)
+  return now.includes('RED') ? 'RED' : now.includes('SC') ? 'SC' : now.includes('VSC') ? 'VSC' : null
+}
+
 export interface KeyEvent {
   lap: number | null
   date: string
