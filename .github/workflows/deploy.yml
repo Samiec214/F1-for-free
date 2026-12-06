@@ -34,17 +34,17 @@ jobs:
       - name: Newsy z kanałów RSS wydawców
         run: python3 scripts/build_news.py
         continue-on-error: true
-      # Darmowe tłumaczenie na polski (otwarty model Argos en→pl, offline). Model i pakiety trzymamy w cache,
+      # Darmowe tłumaczenie na polski (otwarty model quickmt en→pl, offline). Model i pakiety trzymamy w cache,
       # więc pobierają się raz; tłumaczone są tylko nowe newsy. Gdy coś zawiedzie – zostaje oryginał po angielsku.
       - uses: actions/cache@v4
         with:
           path: |
             ~/.cache/pip
             ~/.cache/pitwall
-          key: news-pl-argos-1_9-v1
+          key: news-pl-quickmt-en-pl-v1
       - name: Newsy po polsku (tłumaczenie tytułów i zajawek)
         run: |
-          pip install --quiet ctranslate2 sentencepiece sacremoses subword-nmt
+          pip install --quiet ctranslate2 sentencepiece
           python3 scripts/translate_news.py
         continue-on-error: true
       - run: npm run build
