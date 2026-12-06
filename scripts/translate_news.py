@@ -20,7 +20,7 @@ import urllib.request
 sys.path.insert(0, os.path.dirname(__file__))
 from build_news import OUT, UA, source_key  # noqa: E402
 
-MT = 'quickmt-en-pl-v2'  # zmiana wersji = ponowne tłumaczenie po poprawkach słownika
+MT = 'quickmt-en-pl-v3'  # zmiana wersji = ponowne tłumaczenie po poprawkach słownika
 MT_REPO = 'https://huggingface.co/quickmt/quickmt-en-pl/resolve/main/'
 MT_FILES = ['config.json', 'model.bin', 'source_vocabulary.json', 'target_vocabulary.json', 'src.spm.model', 'tgt.spm.model']
 MT_DIR = os.environ.get('NEWS_MT_DIR', os.path.expanduser('~/.cache/pitwall/quickmt-en-pl'))
@@ -30,12 +30,18 @@ ORDINALS = ('first second third fourth fifth sixth seventh eighth ninth tenth el
             'fifteenth sixteenth seventeenth eighteenth nineteenth twentieth twenty-first twenty-second').split()
 # Słownik F1. PRE: angielski „język nagłówków” zamieniamy na pełniejsze zdania, które model rozumie.
 PRE = [
-    (r"\bhit with\b", 'given'),
+    (r"\b(hit with|given|handed)( a| an)? (post-race |grid |time )?penalty\b", r'receives a \3penalty'),
+    (r"\bslips to\b", 'drops to'),
+    (r", dropping (\w+) (behind|to)\b", r', which drops \1 \2'),
+    (r"\b(clinches|secures|seals) (\w+th|second|third|first)\b", r'finishes \2'),
+    (r"\bbest shot at\b", 'best chance of'),
+    (r"(^|\s)'([^']{2,40})'(?=[\s.,:;!?]|$)", r'\1"\2"'),
     (r"\bsnatches\b", 'takes'),
     (r"\bsnatched\b", 'took'),
     (r"\bP(1\d|2[0-2]|[1-9])\b", lambda m: ORDINALS[int(m.group(1)) - 1] + ' place'),
     (r"\bwith (a |an )?(penultimate|final|last)-lap (move|pass|overtake)\b", r'with a \3 on the \2 lap'),
     (r"\b(penultimate|final|last)-lap (move|pass|overtake)\b", r'\2 on the \1 lap'),
+    (r"\bPitting a lap earlier\b", 'A pit stop one lap earlier'),
     (r"\bPitting\b", 'Making a pit stop'),
     (r"\bpitting\b", 'making a pit stop'),
     (r"\b(\w+) (proud|happy|delighted|frustrated|disappointed|furious) as\b", r'\1 is \2 because'),
@@ -46,7 +52,7 @@ PRE = [
     (r"\bstewards\b", 'race judges'),
     (r"\bStewards\b", 'Race judges'),
     (r"\bcost cap\b", 'budget limit'),
-    (r"\bcharge through the field\b", 'climb through the field'),
+    (r"\b(charge|climb|drive) through the field\b", r'\1 past rivals'),
     (r"\bgoverning body\b", 'federation'),
 ]
 PRE_RE = [(re.compile(a), b) for a, b in PRE]
