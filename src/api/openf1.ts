@@ -3,6 +3,8 @@
  * m.in. pozycje bolidów na torze (x, y) ok. 3,7 razy na sekundę.
  * Darmowy limit: 3 zapytania/s i 30/min – zapytania idą w kolejce z odstępem.
  */
+import type { OF1Driver, OF1Pit, OF1RaceLap, OF1Result } from '../lib/of1race'
+
 export const OPENF1_BASE = 'https://api.openf1.org/v1'
 export const OPENF1_FIRST_SEASON = 2023
 
@@ -198,4 +200,13 @@ export function getCarData(sessionKey: number, driverNumber: number, fromMs: num
   return cached<OF1CarData[]>(
     `car_data?session_key=${sessionKey}&driver_number=${driverNumber}&date>=${iso(fromMs)}&date<${iso(toMs)}`,
   )
+}
+
+/** Cały wyścig z OpenF1 (kierowcy, wyniki, okrążenia, pit stopy) – zapas, gdy Jolpica jeszcze nie ma danych. */
+export async function getRaceBundle(sessionKey: number) {
+  const drivers = await cached<OF1Driver[]>(`drivers?session_key=${sessionKey}`)
+  const results = await cached<OF1Result[]>(`session_result?session_key=${sessionKey}`)
+  const laps = await cached<OF1RaceLap[]>(`laps?session_key=${sessionKey}`)
+  const pits = await cached<OF1Pit[]>(`pit?session_key=${sessionKey}`).catch(() => [] as OF1Pit[])
+  return { drivers, results, laps, pits }
 }
