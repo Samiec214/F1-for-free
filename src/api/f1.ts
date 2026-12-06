@@ -1,5 +1,6 @@
 import { api, apiAll } from './client'
 import { freshRace } from './fresh'
+import { correctConstructors, correctDrivers, stewardsCorrection, type Correction } from './stewards'
 import { addConstructorRounds, addDriverRounds } from '../lib/standings'
 import type {
   ConstructorStanding,
@@ -46,8 +47,17 @@ export async function getSchedule(season: string): Promise<Race[]> {
 export async function getRaceResults(season: string, round: string): Promise<Race | null> {
   const data = await api(`/${season}/${round}/results`, { limit: 100 })
   const race = data.RaceTable?.Races[0] ?? null
-  if (race?.Results?.length) return race
+  if (race?.Results?.length) return (await stewardsCorrection(race).catch(() => null))?.race ?? race
   return (await freshRace(season, round, 'race')) ?? race
+}
+
+/** Poprawka po decyzjach sędziów dla rundy z Jolpica – tylko kilka dni po wyścigu (inaczej bez zapytań). */
+async function correctionFor(season: string, round: string | undefined): Promise<Correction | null> {
+  if (!round || round === '0') return null
+  const info = (await getSchedule(season).catch(() => [])).find((r) => r.round === round)
+  if (!info || Date.now() - new Date(`${info.date}T${info.time ?? '12:00:00Z'}`).getTime() > 7 * 86400e3) return null
+  const data = await api(`/${season}/${round}/results`, { limit: 100 }).catch(() => null)
+  return stewardsCorrection(data?.RaceTable?.Races[0] ?? null).catch(() => null)
 }
 
 export async function getQualifying(season: string, round: string): Promise<Race | null> {
@@ -92,7 +102,7 @@ export async function getLastRace(): Promise<Race | null> {
     const fresh = await freshRace(newest.season, newest.round).catch(() => null)
     if (fresh) return fresh
   }
-  return last
+  return (await stewardsCorrection(last).catch(() => null))?.race ?? last
 }
 
 export async function getDriverStandings(season: string, round?: string): Promise<StandingsList | null> {
@@ -101,14 +111,18 @@ export async function getDriverStandings(season: string, round?: string): Promis
   const list = data.StandingsTable?.StandingsLists[0] ?? null
   if (round) return list
   const extra = await missingRounds(season, Number(list?.round ?? 0)).catch(() => [])
-  return extra.length ? addDriverRounds(list, extra, season) : list
+  if (extra.length) return addDriverRounds(list, extra, season)
+  const fix = list && (await correctionFor(list.season ?? season, list.round))
+  return fix ? correctDrivers(list, fix) : list
 }
 
 export async function getConstructorStandings(season: string): Promise<ConstructorStanding[]> {
   const data = await api(`/${season}/constructorStandings`, { limit: 100 })
   const list = data.StandingsTable?.StandingsLists[0] ?? null
   const extra = await missingRounds(season, Number(list?.round ?? 0)).catch(() => [])
-  return (extra.length ? addConstructorRounds(list, extra, season) : list)?.ConstructorStandings ?? []
+  if (extra.length) return addConstructorRounds(list, extra, season)?.ConstructorStandings ?? []
+  const fix = list && (await correctionFor(list.season ?? season, list.round))
+  return (fix ? correctConstructors(list, fix) : list)?.ConstructorStandings ?? []
 }
 
 export async function getSeasonDrivers(season: string): Promise<Driver[]> {
@@ -125,6 +139,8 @@ export async function getSeasonResults(season: string): Promise<{ races: Race[];
   const races = mergeRaces(racePages, 'Results')
   const sprints = mergeRaces(sprintPages, 'SprintResults')
   const have = Math.max(0, ...races.map((r) => Number(r.round)))
+  const fix = await correctionFor(season, String(have))
+  if (fix) races[races.findIndex((r) => r.round === String(have))] = fix.race
   for (const { race, sprint } of await missingRounds(season, have).catch(() => [])) {
     if (race?.Results?.length) races.push(race)
     if (sprint?.SprintResults?.length && !sprints.some((s) => s.round === sprint.round)) sprints.push(sprint)
