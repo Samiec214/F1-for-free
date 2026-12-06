@@ -1,0 +1,198 @@
+#!/usr/bin/env python3
+"""
+Buduje public/data/news.json z oficjalnych kanałów RSS serwisów F1.
+
+Zapisujemy tylko to, co wydawcy sami udostępniają w RSS: tytuł, link do artykułu,
+datę i krótki zajawkowy fragment (do ~240 znaków) – pełne teksty czyta się u źródła.
+Wcześniejsze newsy dociągamy z opublikowanej strony, więc lista nie znika,
+gdy któryś kanał chwilowo nie działa.
+
+  python3 scripts/build_news.py                 # pobiera kanały
+  python3 scripts/build_news.py --fixtures DIR  # test na plikach lokalnych (CI)
+"""
+import email.utils
+import html
+import json
+import os
+import re
+import sys
+import urllib.request
+import xml.etree.ElementTree as ET
+from datetime import datetime, timedelta, timezone
+
+OUT = os.path.join(os.path.dirname(__file__), '..', 'public', 'data', 'news.json')
+PREVIOUS = 'https://samiec214.github.io/F1-for-free/data/news.json'
+UA = 'Mozilla/5.0 (compatible; PitWall/1.0; +https://samiec214.github.io/F1-for-free/)'
+
+FEEDS = [
+    {'id': 'f1', 'name': 'Formula1.com', 'url': 'https://www.formula1.com/en/latest/all.xml'},
+    {'id': 'autosport', 'name': 'Autosport', 'url': 'https://www.autosport.com/rss/f1/news/'},
+    {'id': 'therace', 'name': 'The Race', 'url': 'https://the-race.com/category/formula-1/feed/'},
+    {'id': 'racefans', 'name': 'RaceFans', 'url': 'https://www.racefans.net/feed/'},
+    {'id': 'bbc', 'name': 'BBC Sport', 'url': 'https://feeds.bbci.co.uk/sport/formula1/rss.xml'},
+    {'id': 'planetf1', 'name': 'PlanetF1', 'url': 'https://www.planetf1.com/news/feed'},
+]
+
+KEEP_DAYS = 14
+MAX_ITEMS = 240
+EXCERPT = 240
+
+# Kategorie po słowach kluczowych (tytuł + zajawka). Kolejność = priorytet przy wyborze głównej.
+CATEGORIES = [
+    ('transfery', 'Transfery i kontrakty', r"\b(sign(s|ed|ing)?|contract|deal|extension|extends?|seat|line-?up|joins?|joining|replace[sd]?|replacement|move to|switch(es)? to|leav(e|es|ing)|depart(s|ure)?|announce[sd]? .{0,30}(driver|partner)|reserve driver|rookie|sacked|axed|dropped|future)\b"),
+    ('fia', 'FIA i przepisy', r"\b(fia|steward(s)?|penalt(y|ies)|investigation|disqualif\w*|appeal|protest|regulations?|rules?|budget cap|cost cap|breach|sanction|reprimand|grid drop)\b"),
+    ('zespoly', 'Zespoły i technika', r"\b(team principal|upgrade[sd]?|power ?unit|engine|chassis|aero\w*|floor|wing|livery|launch|wind tunnel|technical director|car|factory|sponsor\w*|title partner|ownership|takeover|budget)\b"),
+    ('wyscigi', 'Wyścigi', r"\b(grand prix|gp|race|qualifying|sprint|practice|fp[123]|pole|podium|win(s|ner)?|victory|result|lap|strategy|crash)\b"),
+    ('kalendarz', 'Kalendarz', r"\b(calendar|venue|host(s|ing)?|circuit|track|returns? to)\b"),
+]
+CAT_RE = [(cid, name, re.compile(rx, re.I)) for cid, name, rx in CATEGORIES]
+# Nie-F1 (np. ogólne kanały) i treści sponsorowane / bukmacherskie odrzucamy.
+SKIP_RE = re.compile(r"\b(betting|bet builder|odds|tips|predictions?|motogp|indycar|nascar|formula e|wec|le mans|wrc|podcast|quiz|competition|win a)\b", re.I)
+F1_RE = re.compile(r"\b(f1|formula 1|formula one|grand prix|gp)\b", re.I)
+
+
+def text(el, *names):
+    for n in names:
+        found = el.find(n)
+        if found is not None and (found.text or '').strip():
+            return found.text.strip()
+        if found is not None and found.get('href'):
+            return found.get('href')
+    return ''
+
+
+def clean(s):
+    s = re.sub(r'<[^>]+>', ' ', s or '')
+    s = html.unescape(s)
+    s = re.sub(r'\s+', ' ', s).strip()
+    s = re.sub(r'\s*(Keep reading|Read more|Continue reading|The post .* appeared first on .*)\W*$', '', s, flags=re.I)
+    return s
+
+
+def excerpt(s):
+    s = clean(s)
+    if len(s) <= EXCERPT:
+        return s
+    cut = s[:EXCERPT].rsplit(' ', 1)[0].rstrip(',;:-–')
+    return cut + '…'
+
+
+def parse_date(s):
+    if not s:
+        return None
+    try:
+        d = email.utils.parsedate_to_datetime(s)
+    except (TypeError, ValueError):
+        try:
+            d = datetime.fromisoformat(s.replace('Z', '+00:00'))
+        except ValueError:
+            return None
+    if d.tzinfo is None:
+        d = d.replace(tzinfo=timezone.utc)
+    return d.astimezone(timezone.utc)
+
+
+def norm_title(t):
+    return re.sub(r'[^a-z0-9]+', ' ', t.lower()).strip()
+
+
+def parse_feed(xml_bytes, feed):
+    root = ET.fromstring(xml_bytes)
+    atom = '{http://www.w3.org/2005/Atom}'
+    items = root.findall('./channel/item') or root.findall(f'{atom}entry')
+    out = []
+    for it in items:
+        title = clean(text(it, 'title', f'{atom}title'))
+        link = text(it, 'link', f'{atom}link', 'guid')
+        if not title or not link.startswith('http'):
+            continue
+        desc = text(it, 'description', f'{atom}summary', f'{atom}content')
+        date = parse_date(text(it, 'pubDate', f'{atom}published', f'{atom}updated', '{http://purl.org/dc/elements/1.1/}date'))
+        blob = f'{title} {clean(desc)}'
+        if SKIP_RE.search(title):
+            continue
+        # ogólne kanały (np. RaceFans) mają też inne serie – zostawiamy tylko F1
+        if feed['id'] in ('racefans', 'planetf1') and not F1_RE.search(blob) and not any(r.search(blob) for _, _, r in CAT_RE[:3]):
+            continue
+        cats = [cid for cid, _, rx in CAT_RE if rx.search(blob)]
+        out.append({
+            'id': re.sub(r'[^a-z0-9]+', '-', link.lower())[-90:].strip('-'),
+            'title': title,
+            'url': link,
+            'source': feed['id'],
+            'sourceName': feed['name'],
+            'date': date.isoformat().replace('+00:00', 'Z') if date else None,
+            'excerpt': excerpt(desc),
+            'tags': cats[:2],
+        })
+    return out
+
+
+def fetch(url, timeout=25):
+    req = urllib.request.Request(url, headers={'User-Agent': UA, 'Accept': 'application/rss+xml, application/xml, text/xml, */*'})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return r.read()
+
+
+def merge(fresh, previous, now):
+    """Łączy nowe i poprzednie wpisy: bez duplikatów (po linku i tytule), najnowsze pierwsze."""
+    seen_url, seen_title, out = set(), set(), []
+    first_seen = {p['url']: p.get('date') for p in previous}
+    # przy duplikatach wygrywa wpis z datą (kanały bez dat dają tylko „pierwsze zauważenie”)
+    fresh = sorted(fresh, key=lambda i: i.get('date') is None)
+    for item in fresh + previous:
+        key_t = norm_title(item['title'])
+        if item['url'] in seen_url or key_t in seen_title:
+            continue
+        if not item.get('date'):
+            # kanał bez dat (np. Formula1.com): data pierwszego zauważenia
+            item['date'] = first_seen.get(item['url']) or now.isoformat().replace('+00:00', 'Z')
+        seen_url.add(item['url'])
+        seen_title.add(key_t)
+        out.append(item)
+    cutoff = now - timedelta(days=KEEP_DAYS)
+    out = [i for i in out if parse_date(i['date']) and parse_date(i['date']) >= cutoff and parse_date(i['date']) <= now + timedelta(hours=1)]
+    out.sort(key=lambda i: i['date'], reverse=True)
+    return out[:MAX_ITEMS]
+
+
+def main(argv):
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    fixtures = argv[argv.index('--fixtures') + 1] if '--fixtures' in argv else None
+    fresh, status = [], {}
+    for feed in FEEDS:
+        try:
+            if fixtures:
+                path = os.path.join(fixtures, f"{feed['id']}.xml")
+                if not os.path.exists(path):
+                    continue
+                data = open(path, 'rb').read()
+            else:
+                data = fetch(feed['url'])
+            items = parse_feed(data, feed)
+            fresh += items
+            status[feed['id']] = len(items)
+        except Exception as e:  # jeden zepsuty kanał nie może zatrzymać publikacji
+            status[feed['id']] = f'błąd: {type(e).__name__}'
+    previous = []
+    if not fixtures:
+        try:
+            previous = json.loads(fetch(PREVIOUS, 15)).get('items', [])
+        except Exception:
+            previous = []
+    items = merge(fresh, previous, now)
+    sources = [{'id': f['id'], 'name': f['name']} for f in FEEDS]
+    result = {'updated': now.isoformat().replace('+00:00', 'Z'), 'sources': sources, 'items': items,
+              'categories': [{'id': c, 'name': n} for c, n, _ in CATEGORIES]}
+    if fixtures:
+        print(json.dumps({'status': status, 'count': len(items)}, ensure_ascii=False))
+        assert items, 'brak newsów z plików testowych'
+        return
+    os.makedirs(os.path.dirname(OUT), exist_ok=True)
+    with open(OUT, 'w', encoding='utf-8') as f:
+        json.dump(result, f, ensure_ascii=False, separators=(',', ':'))
+    print('news:', status, '→', len(items), 'wpisów')
+
+
+if __name__ == '__main__':
+    main(sys.argv)

@@ -6,6 +6,7 @@ import { useAsync, useNow } from '../hooks/useAsync'
 import { fmtSession, raceDate, raceSessions, statusPl, weekendRange } from '../lib/format'
 import { teamColor } from '../lib/teams'
 import { countN, raceNamePl } from '../lib/pl'
+import { NewsTeaser } from '../components/NewsTeaser'
 
 async function loadHome() {
   const schedule = await getSchedule('current')
@@ -182,6 +183,7 @@ export default function Home() {
           </ol>
         </section>
       </div>
+      <NewsTeaser />
     </div>
   )
 }
