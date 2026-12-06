@@ -1,3 +1,4 @@
+import { raceNamePl } from '../lib/pl'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { getConstructorStandings, getDriverStandings, getSeasonResults } from '../api/f1'
 import PointsChart from '../components/PointsChart'
@@ -33,6 +34,12 @@ export default function Standings() {
     <>
       <PageHeader kicker={`Sezon ${season}`} title="Klasyfikacje">
         {drivers.data && <p className="muted">Po rundzie {drivers.data.round}</p>}
+        {!!drivers.data?.provisional?.length && (
+          <p className="notice small">
+            Uwzględnia wstępne wyniki: {drivers.data.provisional.map(raceNamePl).join(', ')}. Oficjalne punkty pojawią się w
+            ciągu kilku godzin.
+          </p>
+        )}
       </PageHeader>
       <Tabs<Tab>
         value={tab}

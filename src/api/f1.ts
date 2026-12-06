@@ -1,4 +1,6 @@
 import { api, apiAll } from './client'
+import { freshRace } from './fresh'
+import { addConstructorRounds, addDriverRounds } from '../lib/standings'
 import type {
   ConstructorStanding,
   Driver,
@@ -43,7 +45,9 @@ export async function getSchedule(season: string): Promise<Race[]> {
 
 export async function getRaceResults(season: string, round: string): Promise<Race | null> {
   const data = await api(`/${season}/${round}/results`, { limit: 100 })
-  return data.RaceTable?.Races[0] ?? null
+  const race = data.RaceTable?.Races[0] ?? null
+  if (race?.Results?.length) return race
+  return (await freshRace(season, round, 'race')) ?? race
 }
 
 export async function getQualifying(season: string, round: string): Promise<Race | null> {
@@ -53,23 +57,58 @@ export async function getQualifying(season: string, round: string): Promise<Race
 
 export async function getSprint(season: string, round: string): Promise<Race | null> {
   const data = await api(`/${season}/${round}/sprint`, { limit: 100 })
-  return data.RaceTable?.Races[0] ?? null
+  const race = data.RaceTable?.Races[0] ?? null
+  if (race?.SprintResults?.length) return race
+  return (await freshRace(season, round, 'sprint')) ?? race
+}
+
+/** Rundy sezonu, które już się odbyły (wg kalendarza), od najnowszej. */
+async function pastRounds(season: string): Promise<Race[]> {
+  const now = Date.now()
+  const schedule = await getSchedule(season)
+  return schedule.filter((r) => new Date(`${r.date}T${r.time ?? '12:00:00Z'}`).getTime() < now).reverse()
+}
+
+/**
+ * Rundy, których brakuje w danych Jolpica (po rundzie `after`), z wynikami z dowolnego źródła.
+ * Zwykle pusta lista – wtedy nie ma żadnych dodatkowych zapytań.
+ */
+async function missingRounds(season: string, after: number): Promise<{ race: Race | null; sprint: Race | null }[]> {
+  const past = (await pastRounds(season)).filter((r) => Number(r.round) > after).reverse()
+  return Promise.all(
+    past.map(async (r) => ({
+      race: await getRaceResults(season, r.round).catch(() => null),
+      sprint: r.Sprint ? await getSprint(season, r.round).catch(() => null) : null,
+    })),
+  )
 }
 
 export async function getLastRace(): Promise<Race | null> {
   const data = await api('/current/last/results', { limit: 100 })
-  return data.RaceTable?.Races[0] ?? null
+  const last = data.RaceTable?.Races[0] ?? null
+  const season = last?.season ?? 'current'
+  const newest = (await pastRounds(season).catch(() => []))[0]
+  if (newest && (!last || Number(newest.round) > Number(last.round))) {
+    const fresh = await freshRace(newest.season, newest.round).catch(() => null)
+    if (fresh) return fresh
+  }
+  return last
 }
 
 export async function getDriverStandings(season: string, round?: string): Promise<StandingsList | null> {
   const path = round ? `/${season}/${round}/driverStandings` : `/${season}/driverStandings`
   const data = await api(path, { limit: 100 })
-  return data.StandingsTable?.StandingsLists[0] ?? null
+  const list = data.StandingsTable?.StandingsLists[0] ?? null
+  if (round) return list
+  const extra = await missingRounds(season, Number(list?.round ?? 0)).catch(() => [])
+  return extra.length ? addDriverRounds(list, extra, season) : list
 }
 
 export async function getConstructorStandings(season: string): Promise<ConstructorStanding[]> {
   const data = await api(`/${season}/constructorStandings`, { limit: 100 })
-  return data.StandingsTable?.StandingsLists[0]?.ConstructorStandings ?? []
+  const list = data.StandingsTable?.StandingsLists[0] ?? null
+  const extra = await missingRounds(season, Number(list?.round ?? 0)).catch(() => [])
+  return (extra.length ? addConstructorRounds(list, extra, season) : list)?.ConstructorStandings ?? []
 }
 
 export async function getSeasonDrivers(season: string): Promise<Driver[]> {
@@ -83,7 +122,14 @@ export async function getSeasonResults(season: string): Promise<{ races: Race[];
     apiAll(`/${season}/results`),
     apiAll(`/${season}/sprint`).catch(() => [] as MRData[]),
   ])
-  return { races: mergeRaces(racePages, 'Results'), sprints: mergeRaces(sprintPages, 'SprintResults') }
+  const races = mergeRaces(racePages, 'Results')
+  const sprints = mergeRaces(sprintPages, 'SprintResults')
+  const have = Math.max(0, ...races.map((r) => Number(r.round)))
+  for (const { race, sprint } of await missingRounds(season, have).catch(() => [])) {
+    if (race?.Results?.length) races.push(race)
+    if (sprint?.SprintResults?.length && !sprints.some((s) => s.round === sprint.round)) sprints.push(sprint)
+  }
+  return { races, sprints }
 }
 
 export async function getDriver(driverId: string): Promise<Driver | null> {

@@ -118,6 +118,7 @@ export default function Home() {
             </div>
             <p className="muted">
               <Flag country={last.Circuit.Location.country} /> {raceNamePl(last.raceName)} · {weekendRange(last)}
+              {last.provisional && <span className="chip provisional">wyniki wstępne</span>}
             </p>
             <div className="podium">
               {[1, 0, 2].map((i) => {

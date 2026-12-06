@@ -63,6 +63,7 @@ export interface OF1Session {
   country_name: string
   circuit_short_name: string
   year: number
+  is_cancelled?: boolean
 }
 
 export interface OF1Lap {
@@ -202,11 +203,16 @@ export function getCarData(sessionKey: number, driverNumber: number, fromMs: num
   )
 }
 
-/** Cały wyścig z OpenF1 (kierowcy, wyniki, okrążenia, pit stopy) – zapas, gdy Jolpica jeszcze nie ma danych. */
-export async function getRaceBundle(sessionKey: number) {
-  const drivers = await cached<OF1Driver[]>(`drivers?session_key=${sessionKey}`)
-  const results = await cached<OF1Result[]>(`session_result?session_key=${sessionKey}`)
-  const laps = await cached<OF1RaceLap[]>(`laps?session_key=${sessionKey}`)
-  const pits = await cached<OF1Pit[]>(`pit?session_key=${sessionKey}`).catch(() => [] as OF1Pit[])
-  return { drivers, results, laps, pits }
+/** Cały wyścig z OpenF1 (kierowcy, wyniki, okrążenia, pit stopy, pole startowe) – zapas, gdy Jolpica jeszcze nie ma danych. */
+export async function getRaceBundle(session: OF1Session) {
+  const k = session.session_key
+  const drivers = await cached<OF1Driver[]>(`drivers?session_key=${k}`)
+  const results = await cached<OF1Result[]>(`session_result?session_key=${k}`)
+  const laps = await cached<OF1RaceLap[]>(`laps?session_key=${k}`)
+  const pits = await cached<OF1Pit[]>(`pit?session_key=${k}`).catch(() => [] as OF1Pit[])
+  // pierwsze wpisy pozycji przed startem = kolejność na polu startowym
+  const grid = await cached<{ driver_number: number; position: number; date: string }[]>(
+    `position?session_key=${k}&date<${session.date_start.slice(0, 19)}`,
+  ).catch(() => [])
+  return { drivers, results, laps, pits, grid: [...grid].sort((a, b) => a.date.localeCompare(b.date)) }
 }

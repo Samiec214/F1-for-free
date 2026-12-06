@@ -39,6 +39,8 @@ export interface Race {
   PitStops?: PitStop[]
   /** Runda ogłoszona warunkowo (np. czeka na homologację toru). */
   tbc?: boolean
+  /** Wyniki wstępne z OpenF1 – Jolpica jeszcze ich nie opublikowała. */
+  provisional?: boolean
 }
 
 export interface Driver {
@@ -111,6 +113,8 @@ export interface StandingsList {
   round: string
   DriverStandings?: DriverStanding[]
   ConstructorStandings?: ConstructorStanding[]
+  /** Rundy doliczone ze wstępnych wyników (nazwy wyścigów). */
+  provisional?: string[]
 }
 
 export interface Lap {
@@ -133,5 +137,6 @@ export interface MRData {
   RaceTable?: { season?: string; round?: string; Races: Race[] }
   StandingsTable?: { season?: string; StandingsLists: StandingsList[] }
   DriverTable?: { Drivers: Driver[] }
+  ConstructorTable?: { Constructors: Constructor[] }
   SeasonTable?: { Seasons: { season: string; url?: string }[] }
 }

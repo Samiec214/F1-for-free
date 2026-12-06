@@ -390,3 +390,4 @@ table.results { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
 .lap-delta { display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 12px 14px; border-radius: 12px; border: 1px dashed var(--line); }
 .tele-charts h3 { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin: 10px 0 2px; }
 @media (max-width: 600px) { .tyre-chart { --code-w: 50px; --stops-w: 26px; } .tyre-code small { display: none; } }
+.chip.provisional { margin-left: 8px; background: rgba(245, 197, 24, 0.15); color: var(--gold); }

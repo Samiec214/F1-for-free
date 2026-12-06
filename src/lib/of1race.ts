@@ -1,4 +1,4 @@
-import type { Lap, PitStop, RaceResult } from '../api/types'
+import type { Constructor, Driver, Lap, PitStop, RaceResult } from '../api/types'
 
 /** Surowe dane wyścigu z OpenF1 – używane, gdy Jolpica jeszcze nie opublikowała wyników (kilka godzin po mecie). */
 export interface OF1Driver {
@@ -18,6 +18,8 @@ export interface OF1Result {
   dnf?: boolean | null
   dns?: boolean | null
   dsq?: boolean | null
+  duration?: number | number[] | null
+  gap_to_leader?: number | string | number[] | null
 }
 export interface OF1RaceLap {
   driver_number: number
@@ -38,6 +40,27 @@ export interface OF1RaceInput {
   results: OF1Result[]
   laps: OF1RaceLap[]
   pits: OF1Pit[]
+  /** pozycje przed startem (pole startowe) z /position */
+  grid?: { driver_number: number; position: number }[]
+}
+
+/** Dopasowanie numeru startowego z OpenF1 do kierowcy i zespołu z Jolpica (żeby działały linki i kolory). */
+export type Resolve = (d: OF1Driver) => { Driver: Driver; Constructor: Constructor } | undefined
+
+const RACE_POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1]
+const SPRINT_POINTS = [8, 7, 6, 5, 4, 3, 2, 1]
+/** Punkty wg miejsca – gdy OpenF1 nie poda punktów. */
+export const pointsFor = (pos: number | null | undefined, sprint = false) =>
+  pos ? ((sprint ? SPRINT_POINTS : RACE_POINTS)[pos - 1] ?? 0) : 0
+
+const num = (v: number | number[] | string | null | undefined) =>
+  typeof v === 'number' ? v : Array.isArray(v) ? (v[v.length - 1] ?? null) : null
+
+const fmtRaceTime = (sec: number) => {
+  const h = Math.floor(sec / 3600)
+  const m = Math.floor((sec % 3600) / 60)
+  const s = (sec % 60).toFixed(3).padStart(6, '0')
+  return h ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`
 }
 
 /** Identyfikator zespołu z kolorem z OpenF1 (np. „of1:3671C6”) – kolor czyta `of1Color`. */
@@ -61,9 +84,19 @@ const fmtTime = (sec: number) => {
  * Zamienia dane z OpenF1 na kształt Jolpica (wyniki, okrążenia z pozycjami, pit stopy),
  * żeby symulacja mogła działać od razu po wyścigu.
  */
-export function fromOpenF1(input: OF1RaceInput): { results: RaceResult[]; laps: Lap[]; pits: PitStop[] } | null {
+export function fromOpenF1(
+  input: OF1RaceInput,
+  opts: { resolve?: Resolve; sprint?: boolean } = {},
+): { results: RaceResult[]; laps: Lap[]; pits: PitStop[] } | null {
   const info = new Map(input.drivers.map((d) => [d.driver_number, d]))
+  const resolved = new Map<number, ReturnType<Resolve>>()
+  const who = (n: number) => {
+    if (!resolved.has(n)) resolved.set(n, opts.resolve?.(info.get(n) ?? { driver_number: n }))
+    return resolved.get(n)
+  }
   const idOf = (n: number) => {
+    const r = who(n)
+    if (r) return r.Driver.driverId
     const d = info.get(n)
     return d?.last_name ? slug(`${d.first_name ?? ''} ${d.last_name}`) : `nr_${n}`
   }
@@ -120,40 +153,68 @@ export function fromOpenF1(input: OF1RaceInput): { results: RaceResult[]; laps: 
   }
 
   const firstPos = new Map(laps[0]?.Timings.map((t) => [t.driverId, t.position]) ?? [])
+  const gridPos = new Map<number, number>()
+  for (const g of input.grid ?? []) if (!gridPos.has(g.driver_number)) gridPos.set(g.driver_number, g.position)
   const winnerLaps = Math.max(0, ...input.results.filter((r) => r.position === 1).map((r) => r.number_of_laps ?? 0))
-  const results: RaceResult[] = [...input.results]
-    .sort((a, b) => (a.position ?? 99) - (b.position ?? 99))
-    .map((r, i) => {
-      const d = info.get(r.driver_number)
-      const id = idOf(r.driver_number)
-      const lapsDone = r.number_of_laps ?? (endAt.get(r.driver_number)?.length ?? 1) - 1
-      const status = r.dsq
-        ? 'Disqualified'
-        : r.dns
-          ? 'Did not start'
-          : r.dnf
-            ? 'Retired'
-            : winnerLaps && lapsDone < winnerLaps
-              ? `+${winnerLaps - lapsDone} Lap${winnerLaps - lapsDone > 1 ? 's' : ''}`
-              : 'Finished'
-      const colour = d?.team_colour?.replace('#', '') ?? ''
-      return {
-        number: String(r.driver_number),
-        position: String(r.position ?? i + 1),
-        positionText: r.position ? String(r.position) : r.dsq ? 'D' : 'R',
-        points: String(r.points ?? 0),
-        Driver: {
-          driverId: id,
-          code: d?.name_acronym ?? undefined,
-          givenName: d?.first_name ?? '',
-          familyName: d?.last_name ?? d?.full_name ?? `#${r.driver_number}`,
-        },
-        Constructor: { constructorId: `of1:${colour}`, name: d?.team_name ?? '' },
-        grid: firstPos.get(id) ?? String(input.results.length),
-        laps: String(lapsDone),
-        status,
-      }
-    })
+
+  // Najszybsze okrążenie każdego kierowcy (do kolumny i rankingu).
+  const best = new Map<number, { lap: number; time: number }>()
+  for (const l of input.laps) {
+    if (!l.lap_duration || l.lap_number < 2) continue
+    const b = best.get(l.driver_number)
+    if (!b || l.lap_duration < b.time) best.set(l.driver_number, { lap: l.lap_number, time: l.lap_duration })
+  }
+  const bestRank = new Map([...best.entries()].sort((a, b) => a[1].time - b[1].time).map(([n], i) => [n, i + 1]))
+
+  const ordered = [...input.results].sort((a, b) => {
+    // sklasyfikowani wg miejsca, potem niesklasyfikowani wg liczby okrążeń, na końcu DSQ/DNS
+    const rank = (r: OF1Result) => (r.dsq ? 3 : r.dns ? 2 : r.position ? 0 : 1)
+    return rank(a) - rank(b) || (a.position ?? 99) - (b.position ?? 99) || (b.number_of_laps ?? 0) - (a.number_of_laps ?? 0)
+  })
+  const results: RaceResult[] = ordered.map((r, i) => {
+    const d = info.get(r.driver_number)
+    const id = idOf(r.driver_number)
+    const known = who(r.driver_number)
+    const lapsDone = r.number_of_laps ?? (endAt.get(r.driver_number)?.length ?? 1) - 1
+    const classified = !!r.position && !r.dsq && !r.dns
+    const status = r.dsq
+      ? 'Disqualified'
+      : r.dns
+        ? 'Did not start'
+        : r.dnf || !r.position
+          ? 'Retired'
+          : winnerLaps && lapsDone < winnerLaps
+            ? `+${winnerLaps - lapsDone} Lap${winnerLaps - lapsDone > 1 ? 's' : ''}`
+            : 'Finished'
+    const colour = d?.team_colour?.replace('#', '') ?? ''
+    const total = num(r.duration)
+    const gap = r.gap_to_leader
+    const time =
+      r.position === 1 && total
+        ? { millis: String(Math.round(total * 1000)), time: fmtRaceTime(total) }
+        : classified && typeof gap === 'number' && gap > 0 && status === 'Finished'
+          ? { time: `+${gap.toFixed(3)}` }
+          : undefined
+    const b = best.get(r.driver_number)
+    return {
+      number: String(r.driver_number),
+      position: String(i + 1),
+      positionText: classified ? String(r.position) : r.dsq ? 'D' : r.dns ? 'W' : 'R',
+      points: String(r.dsq ? 0 : (r.points ?? pointsFor(classified ? r.position : null, opts.sprint))),
+      Driver: known?.Driver ?? {
+        driverId: id,
+        code: d?.name_acronym ?? undefined,
+        givenName: d?.first_name ?? '',
+        familyName: d?.last_name ?? d?.full_name ?? `#${r.driver_number}`,
+      },
+      Constructor: known?.Constructor ?? { constructorId: `of1:${colour}`, name: d?.team_name ?? '' },
+      grid: String(gridPos.get(r.driver_number) ?? firstPos.get(id) ?? input.results.length),
+      laps: String(lapsDone),
+      status,
+      ...(time ? { Time: time } : {}),
+      ...(b ? { FastestLap: { rank: String(bestRank.get(r.driver_number)), lap: String(b.lap), Time: { time: fmtTime(b.time) } } } : {}),
+    }
+  })
 
   const count = new Map<number, number>()
   const pits: PitStop[] = input.pits.map((p) => {
