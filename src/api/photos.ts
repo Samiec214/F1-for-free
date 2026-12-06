@@ -1,4 +1,4 @@
-import { searchTitle } from './wiki'
+import { searchTitle, titleFromUrl } from './wiki'
 
 /**
  * Zdjęcia kierowców z Wikipedii / Wikimedia Commons – tylko zdjęcia na wolnych licencjach
@@ -193,4 +193,61 @@ export async function getCredit(file: string): Promise<PhotoCredit> {
     license: strip(meta.LicenseShortName?.value) || undefined,
     licenseUrl: meta.LicenseUrl?.value || undefined,
   }
+}
+
+/**
+ * Wolne zdjęcie (nie schemat/logo) z pierwszego pasującego artykułu Wikipedii – tło nagłówka strony głównej.
+ * Kandydatów (np. Grand Prix, tor, miasto) sprawdzamy jednym zapytaniem. Tylko `pilicense=free`;
+ * podpis (autor, licencja) pobiera getCredit.
+ */
+export async function getArticlePhoto(urls: (string | undefined)[], width = 1600): Promise<Photo | null> {
+  const titles = [...new Set(urls.map((u) => titleFromUrl(u)).filter((t) => t?.lang === 'en').map((t) => t!.title))]
+  if (!titles.length) return null
+  const key = `${CACHE_PREFIX}hero:${titles.join('|')}`
+  try {
+    const raw = localStorage.getItem(key)
+    if (raw) {
+      const { t: at, v } = JSON.parse(raw) as { t: number; v: Photo | null }
+      if (Date.now() - at < TTL) return v
+    }
+  } catch {
+    /* brak localStorage */
+  }
+  const qs = new URLSearchParams({
+    action: 'query',
+    titles: titles.join('|'),
+    redirects: '1',
+    prop: 'pageimages',
+    piprop: 'thumbnail|name',
+    pithumbsize: String(width),
+    pilicense: 'free',
+    format: 'json',
+    formatversion: '2',
+    origin: '*',
+  })
+  const res = await fetch(`${API}?${qs}`)
+  if (!res.ok) return null
+  const json = (await res.json()) as {
+    query?: { pages?: WikiPage[]; normalized?: { from: string; to: string }[]; redirects?: { from: string; to: string }[] }
+  }
+  const alias = new Map<string, string>()
+  for (const m of [...(json.query?.normalized ?? []), ...(json.query?.redirects ?? [])]) alias.set(m.from, m.to)
+  const pages = new Map((json.query?.pages ?? []).map((p) => [p.title, p]))
+  let photo: Photo | null = null
+  for (const t of titles) {
+    let final = t
+    for (let i = 0; i < 3 && alias.has(final); i++) final = alias.get(final)!
+    const p = pages.get(final)
+    // schematy torów, mapy i logotypy to zwykle SVG/PNG – szukamy zdjęcia (JPG)
+    if (p?.thumbnail && p.pageimage && /\.jpe?g$/i.test(p.pageimage)) {
+      photo = { title: p.title, src: p.thumbnail.source, file: p.pageimage }
+      break
+    }
+  }
+  try {
+    localStorage.setItem(key, JSON.stringify({ t: Date.now(), v: photo }))
+  } catch {
+    /* brak miejsca */
+  }
+  return photo
 }

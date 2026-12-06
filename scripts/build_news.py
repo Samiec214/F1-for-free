@@ -106,6 +106,33 @@ def norm_title(t):
     return re.sub(r'[^a-z0-9]+', ' ', t.lower()).strip()
 
 
+MEDIA = '{http://search.yahoo.com/mrss/}'
+IMG_RE = re.compile(r'<img[^>]+src=["\'](https://[^"\']+)["\']', re.I)
+
+
+def image_of(it, desc_raw):
+    """Miniatura, którą wydawca sam dołącza do wpisu RSS (media:thumbnail/content, enclosure albo <img>)."""
+    cands = []
+    for el in it.iter():
+        tag = el.tag if isinstance(el.tag, str) else ''
+        if tag in (f'{MEDIA}thumbnail', f'{MEDIA}content') and el.get('url'):
+            if tag.endswith('content') and el.get('medium', 'image') != 'image' and not (el.get('type') or '').startswith('image'):
+                continue
+            cands.append((int(el.get('width') or 0), el.get('url')))
+        elif tag == 'enclosure' and (el.get('type') or '').startswith('image') and el.get('url'):
+            cands.append((0, el.get('url')))
+    if not cands:
+        m = IMG_RE.search(desc_raw or '')
+        if m:
+            cands.append((0, html.unescape(m.group(1))))
+    cands = [(w, u.replace('http://', 'https://', 1)) for w, u in cands if u.startswith(('https://', 'http://'))]
+    if not cands:
+        return None
+    # największa sensowna miniatura (do ~1000 px), inaczej pierwsza
+    fit = [c for c in cands if c[0] <= 1100]
+    return max(fit or cands, key=lambda c: c[0])[1]
+
+
 def parse_feed(xml_bytes, feed):
     root = ET.fromstring(xml_bytes)
     atom = '{http://www.w3.org/2005/Atom}'
@@ -117,6 +144,7 @@ def parse_feed(xml_bytes, feed):
         if not title or not link.startswith('http'):
             continue
         desc = text(it, 'description', f'{atom}summary', f'{atom}content')
+        encoded = text(it, '{http://purl.org/rss/1.0/modules/content/}encoded')
         date = parse_date(text(it, 'pubDate', f'{atom}published', f'{atom}updated', '{http://purl.org/dc/elements/1.1/}date'))
         blob = f'{title} {clean(desc)}'
         if SKIP_RE.search(title):
@@ -134,6 +162,7 @@ def parse_feed(xml_bytes, feed):
             'date': date.isoformat().replace('+00:00', 'Z') if date else None,
             'excerpt': excerpt(desc),
             'tags': cats[:2],
+            'image': image_of(it, f'{desc} {encoded}'),
         })
     return out
 

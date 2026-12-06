@@ -80,7 +80,7 @@ export default function Layout() {
           <a href="https://openf1.org" target="_blank" rel="noreferrer">
             OpenF1
           </a>
-          ; biografie: Wikipedia (CC BY-SA 4.0); zdjęcia: Wikimedia Commons (autorzy i licencje w profilach kierowców). Godziny w Twojej strefie czasowej.
+          ; biografie: Wikipedia (CC BY-SA 4.0); zdjęcia: Wikimedia Commons (autorzy i licencje w profilach kierowców i pod zdjęciem na stronie głównej); miniatury newsów: z kanałów RSS wydawców, z podpisem i linkiem do artykułu. Godziny w Twojej strefie czasowej.
         </p>
       </footer>
     </div>

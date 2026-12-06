@@ -425,9 +425,37 @@ table.results { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
 .mention button { background: none; border: 0; color: var(--muted); cursor: pointer; padding: 0 4px; font-size: 0.9rem; }
 .mention.team { padding: 2px 10px; border-left: 3px solid var(--team); }
 .news-credits { margin-top: 18px; }
-.news-teaser { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
-.news-teaser li { display: grid; gap: 2px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
-.news-teaser li:last-child { border-bottom: 0; padding-bottom: 0; }
-.news-teaser a { font-weight: 700; color: inherit; line-height: 1.35; }
-.news-teaser a:hover { color: var(--accent-2); }
+.news-home { margin-bottom: 22px; }
+.news-home-grid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 16px; }
+.news-home-side { display: grid; gap: 12px; align-content: start; }
+.news-tile { display: grid; grid-template-columns: 132px minmax(0, 1fr); gap: 14px; align-items: center; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 10px; transition: border-color 0.2s, transform 0.2s; }
+.news-tile:hover { border-color: rgba(255, 255, 255, 0.22); transform: translateY(-2px); color: inherit; }
+.news-tile:hover h3 { color: var(--accent-2); }
+.news-tile-img { position: relative; aspect-ratio: 16 / 10; border-radius: 10px; overflow: hidden; background: linear-gradient(135deg, #2a0a0a, #14151c); }
+.news-tile-img img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.news-tile-credit { position: absolute; left: 6px; bottom: 6px; font-size: 0.62rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; padding: 2px 6px; border-radius: 6px; background: rgba(0, 0, 0, 0.62); color: #fff; }
+.news-tile.no-img .news-tile-credit { inset: 0; display: grid; place-items: center; background: none; font-size: 0.78rem; color: rgba(255, 255, 255, 0.55); }
+.news-tile-body { display: grid; gap: 4px; min-width: 0; }
+.news-tile-meta { font-size: 0.72rem; color: var(--muted); }
+.news-tile h3 { font-size: 0.95rem; line-height: 1.3; font-weight: 800; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; transition: color 0.2s; }
+.news-tile.lead { grid-template-columns: 1fr; align-content: start; padding: 0; overflow: hidden; }
+.news-tile.lead .news-tile-img { aspect-ratio: 16 / 9; border-radius: 0; }
+.news-tile.lead .news-tile-credit { left: 12px; bottom: 12px; font-size: 0.68rem; }
+.news-tile.lead .news-tile-body { padding: 4px 20px 20px; gap: 8px; }
+.news-tile.lead h3 { font-size: clamp(1.25rem, 2.2vw, 1.6rem); line-height: 1.2; -webkit-line-clamp: 4; }
+.news-tile.lead p { margin: 0; color: #c8cad1; font-size: 0.92rem; line-height: 1.5; }
+@media (max-width: 860px) { .news-home-grid { grid-template-columns: 1fr; } .news-tile { grid-template-columns: 108px minmax(0, 1fr); } }
+/* Nagłówek ze zdjęciem i zarysem toru */
+.hero.has-photo { padding-bottom: 36px; min-height: 380px; display: flex; flex-direction: column; justify-content: space-between; }
+.hero-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 0.8s; filter: saturate(1.05); }
+.hero-photo.in { opacity: 1; }
+.hero.has-photo .hero-bg { background: linear-gradient(90deg, rgba(11, 12, 16, 0.96) 0%, rgba(11, 12, 16, 0.86) 42%, rgba(11, 12, 16, 0.35) 75%, rgba(11, 12, 16, 0.55) 100%), linear-gradient(0deg, rgba(11, 12, 16, 0.9), transparent 45%), radial-gradient(600px 300px at 90% 0%, rgba(225, 6, 0, 0.28), transparent 70%); }
+.hero-track { position: absolute; right: 4%; top: 50%; transform: translateY(-55%); height: 72%; max-width: 42%; pointer-events: none; }
+.hero-track path { fill: none; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.hero-track-glow { stroke: rgba(225, 6, 0, 0.55); stroke-width: 10; filter: blur(6px); }
+.hero-track-line { stroke: #fff; stroke-width: 3; }
+.hero-credit { position: absolute; right: 14px; bottom: 10px; z-index: 1; font-size: 0.66rem; color: rgba(255, 255, 255, 0.6); max-width: 60%; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hero-credit:hover { color: #fff; }
+.hero .season-progress { position: relative; }
+@media (max-width: 860px) { .hero-track { opacity: 0.28; right: -6%; max-width: 70%; } .hero-credit { max-width: 90%; } }
 @media (max-width: 640px) { .news-list { grid-template-columns: 1fr; } }
