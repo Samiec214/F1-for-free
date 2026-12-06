@@ -20,7 +20,7 @@ import urllib.request
 sys.path.insert(0, os.path.dirname(__file__))
 from build_news import OUT, UA, source_key  # noqa: E402
 
-MT = 'quickmt-en-pl-v10'  # zmiana wersji = ponowne tłumaczenie po poprawkach słownika
+MT = 'quickmt-en-pl-v11'  # zmiana wersji = ponowne tłumaczenie po poprawkach słownika
 MT_REPO = 'https://huggingface.co/quickmt/quickmt-en-pl/resolve/main/'
 MT_FILES = ['config.json', 'model.bin', 'source_vocabulary.json', 'target_vocabulary.json', 'src.spm.model', 'tgt.spm.model']
 MT_DIR = os.environ.get('NEWS_MT_DIR', os.path.expanduser('~/.cache/pitwall/quickmt-en-pl'))
@@ -137,6 +137,7 @@ PRE = [
     (r"\becstatic\b", 'delighted'),
     (r"\bstellar\b", 'excellent'),
     (r"\bglad to see the back of\b", 'glad to say goodbye to'),
+    (r"\b(was|were|got|gets) caught out\b", r'\1 surprised'),
     (r"\bborderline unsafe\b", 'almost dangerous'),
     (r"\blanding a dig at\b", 'criticising'),
     (r"\bruffle feathers\b", 'cause irritation'),
@@ -182,6 +183,8 @@ POST = [
     (r"\bprzech(odzi|odząc|odził) na emeryturę\b", lambda m: {'odzi': 'odpada z wyścigu', 'odząc': 'odpadając z wyścigu', 'odził': 'odpadł z wyścigu'}[m.group(1)]),
     (r"\bprzeszedł na emeryturę\b", 'odpadł z wyścigu'),
     (r"\bz wyścigu z wyścigu\b", 'z wyścigu'),
+    (r"\bw poślizgu\b", 'w cieniu aerodynamicznym'),
+    (r"\b(\w+m) rogu\b", r'\1 zakręcie'),
     (r"\b[Zz]amówieni\w* (startow\w+|rozpoczęcia)\b", lambda m: ('K' if m.group(0)[0] == 'Z' else 'k') + 'olejność startowa'),
     (r"\bZAMÓWIENIE ROZPOCZĘCIA\b", 'KOLEJNOŚĆ STARTOWA'),
     (r"\b[Kk]ierowc(a|ą|ę|y|ę) [Dd]nia\b", lambda m: 'Kierowc' + m.group(1) + ' Dnia'),
