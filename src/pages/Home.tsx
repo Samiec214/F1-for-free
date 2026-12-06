@@ -8,7 +8,8 @@ import { fmtSession, raceDate, raceSessions, statusPl, weekendRange } from '../l
 import { teamColor } from '../lib/teams'
 import { countN, raceNamePl } from '../lib/pl'
 import { NewsTeaser } from '../components/NewsTeaser'
-import { commonsPage, getArticlePhoto, getCredit, photoUrl } from '../api/photos'
+import { getArticlePhoto, getCommonsFile, getCredit } from '../api/photos'
+import { circuitInfo } from '../data/circuits'
 import { findCircuit } from '../lib/circuits'
 
 async function loadHome() {
@@ -58,27 +59,38 @@ const wiki = (title: string) => `https://en.wikipedia.org/wiki/${encodeURICompon
 /** Tło nagłówka: wolne zdjęcie z Wikipedii (Grand Prix, tor albo miasto) z podpisem autora i licencji. */
 function HeroPhoto({ race }: { race: Race }) {
   const { data } = useAsync(async () => {
+    // najpierw zdjęcie wybrane ręcznie dla toru, a gdy toru nie ma na liście – z artykułów Wikipedii
+    const chosen = circuitInfo(race.Circuit.circuitId)?.photo
+    if (chosen) {
+      const f = await getCommonsFile(chosen).catch(() => null)
+      if (f) return f
+    }
     const series = race.url?.replace(/\/wiki\/\d{4}_/, '/wiki/')
     const photo = await getArticlePhoto([race.url, series, race.Circuit.url, wiki(race.Circuit.Location.locality)]).catch(() => null)
-    if (!photo?.file) return null
+    if (!photo?.file || !photo.src) return null
     const credit = await getCredit(photo.file).catch(() => ({}) as Awaited<ReturnType<typeof getCredit>>)
-    return { photo, credit }
+    return { src: photo.src, file: photo.file, ...credit }
   }, [race.season, race.round])
   const [loaded, setLoaded] = useState(false)
   if (!data) return null
-  const { photo, credit } = data
   return (
     <>
       <img
+        key={data.src}
         className={`hero-photo${loaded ? ' in' : ''}`}
-        src={photoUrl(photo, 800)}
+        src={data.src}
         alt=""
         decoding="async"
         onLoad={() => setLoaded(true)}
       />
-      <a className="hero-credit" href={commonsPage(photo)} target="_blank" rel="noopener noreferrer">
-        Fot. {credit.artist ?? 'Wikimedia Commons'}
-        {credit.license ? `, ${credit.license}` : ''} · Wikimedia Commons
+      <a
+        className="hero-credit"
+        href={`https://commons.wikimedia.org/wiki/File:${encodeURIComponent(data.file)}`}
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        Fot. {data.artist ?? 'Wikimedia Commons'}
+        {data.license ? `, ${data.license}` : ''} · Wikimedia Commons
       </a>
     </>
   )
@@ -123,6 +135,7 @@ export default function Home() {
               <Flag country={next.Circuit.Location.country} size={22} /> {next.Circuit.circuitName},{' '}
               {next.Circuit.Location.locality} · {weekendRange(next)}
             </p>
+            {circuitInfo(next.Circuit.circuitId) && <p className="hero-about">{circuitInfo(next.Circuit.circuitId)!.about}</p>}
             <Countdown target={nextSession?.date ?? raceDate(next)} />
             <p className="muted small">
               {nextSession ? `Do: ${nextSession.label} · ${fmtSession(nextSession)}` : ''}
