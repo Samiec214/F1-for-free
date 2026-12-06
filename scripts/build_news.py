@@ -8,9 +8,10 @@ Wcześniejsze newsy dociągamy z opublikowanej strony, więc lista nie znika,
 gdy któryś kanał chwilowo nie działa.
 
   python3 scripts/build_news.py                 # pobiera kanały
-  python3 scripts/build_news.py --fixtures DIR  # test na plikach lokalnych (CI)
+  python3 scripts/build_news.py --fixtures DIR [--out PLIK]  # test na plikach lokalnych (CI)
 """
 import email.utils
+import hashlib
 import html
 import json
 import os
@@ -30,7 +31,6 @@ FEEDS = [
     {'id': 'therace', 'name': 'The Race', 'url': 'https://the-race.com/category/formula-1/feed/'},
     {'id': 'racefans', 'name': 'RaceFans', 'url': 'https://www.racefans.net/feed/'},
     {'id': 'bbc', 'name': 'BBC Sport', 'url': 'https://feeds.bbci.co.uk/sport/formula1/rss.xml'},
-    {'id': 'planetf1', 'name': 'PlanetF1', 'url': 'https://www.planetf1.com/news/feed'},
 ]
 
 KEEP_DAYS = 14
@@ -39,7 +39,7 @@ EXCERPT = 240
 
 # Kategorie po słowach kluczowych (tytuł + zajawka). Kolejność = priorytet przy wyborze głównej.
 CATEGORIES = [
-    ('transfery', 'Transfery i kontrakty', r"\b(sign(s|ed|ing)?|contract|deal|extension|extends?|seat|line-?up|joins?|joining|replace[sd]?|replacement|move to|switch(es)? to|leav(e|es|ing)|depart(s|ure)?|announce[sd]? .{0,30}(driver|partner)|reserve driver|rookie|sacked|axed|dropped|future)\b"),
+    ('transfery', 'Transfery i kontrakty', r"\b(sign(s|ed|ing)?(?! off)|contract|deal|extension|extends?|seat|line-?up|joins?|joining|replace[sd]?|replacement|move to|switch(es)? to|leav(e|es|ing)|depart(s|ure)?|announce[sd]? .{0,30}(driver|partner)|reserve driver|rookie|sacked|axed|dropped)\b"),
     ('fia', 'FIA i przepisy', r"\b(fia|steward(s)?|penalt(y|ies)|investigation|disqualif\w*|appeal|protest|regulations?|rules?|budget cap|cost cap|breach|sanction|reprimand|grid drop)\b"),
     ('zespoly', 'Zespoły i technika', r"\b(team principal|upgrade[sd]?|power ?unit|engine|chassis|aero\w*|floor|wing|livery|launch|wind tunnel|technical director|car|factory|sponsor\w*|title partner|ownership|takeover|budget)\b"),
     ('wyscigi', 'Wyścigi', r"\b(grand prix|gp|race|qualifying|sprint|practice|fp[123]|pole|podium|win(s|ner)?|victory|result|lap|strategy|crash)\b"),
@@ -92,6 +92,11 @@ def parse_date(s):
     return d.astimezone(timezone.utc)
 
 
+def source_key(item):
+    """Krótki odcisk oryginału – po zmianie tytułu lub zajawki tłumaczymy od nowa."""
+    return hashlib.sha1(f"{item['title']}\n{item.get('excerpt', '')}".encode()).hexdigest()[:12]
+
+
 def norm_title(t):
     return re.sub(r'[^a-z0-9]+', ' ', t.lower()).strip()
 
@@ -112,7 +117,7 @@ def parse_feed(xml_bytes, feed):
         if SKIP_RE.search(title):
             continue
         # ogólne kanały (np. RaceFans) mają też inne serie – zostawiamy tylko F1
-        if feed['id'] in ('racefans', 'planetf1') and not F1_RE.search(blob) and not any(r.search(blob) for _, _, r in CAT_RE[:3]):
+        if feed['id'] == 'racefans' and not F1_RE.search(blob) and not any(r.search(blob) for _, _, r in CAT_RE[:3]):
             continue
         cats = [cid for cid, _, rx in CAT_RE if rx.search(blob)]
         out.append({
@@ -138,6 +143,8 @@ def merge(fresh, previous, now):
     """Łączy nowe i poprzednie wpisy: bez duplikatów (po linku i tytule), najnowsze pierwsze."""
     seen_url, seen_title, out = set(), set(), []
     first_seen = {p['url']: p.get('date') for p in previous}
+    # gotowe polskie tłumaczenia przenosimy, dopóki wydawca nie zmienił tekstu – każdy news tłumaczymy raz
+    pl = {p['url']: p['pl'] for p in previous if p.get('pl')}
     # przy duplikatach wygrywa wpis z datą (kanały bez dat dają tylko „pierwsze zauważenie”)
     fresh = sorted(fresh, key=lambda i: i.get('date') is None)
     for item in fresh + previous:
@@ -147,6 +154,9 @@ def merge(fresh, previous, now):
         if not item.get('date'):
             # kanał bez dat (np. Formula1.com): data pierwszego zauważenia
             item['date'] = first_seen.get(item['url']) or now.isoformat().replace('+00:00', 'Z')
+        old = pl.get(item['url'])
+        if old and old.get('src') == source_key(item):
+            item['pl'] = old
         seen_url.add(item['url'])
         seen_title.add(key_t)
         out.append(item)
@@ -184,12 +194,14 @@ def main(argv):
     sources = [{'id': f['id'], 'name': f['name']} for f in FEEDS]
     result = {'updated': now.isoformat().replace('+00:00', 'Z'), 'sources': sources, 'items': items,
               'categories': [{'id': c, 'name': n} for c, n, _ in CATEGORIES]}
+    out = argv[argv.index('--out') + 1] if '--out' in argv else OUT
     if fixtures:
         print(json.dumps({'status': status, 'count': len(items)}, ensure_ascii=False))
         assert items, 'brak newsów z plików testowych'
-        return
-    os.makedirs(os.path.dirname(OUT), exist_ok=True)
-    with open(OUT, 'w', encoding='utf-8') as f:
+        if '--out' not in argv:
+            return
+    os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
+    with open(out, 'w', encoding='utf-8') as f:
         json.dump(result, f, ensure_ascii=False, separators=(',', ':'))
     print('news:', status, '→', len(items), 'wpisów')
 

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { shown } from '../src/api/news'
 import { findMentions, timeAgo } from '../src/lib/news'
 
 const d = (driverId: string, givenName: string, familyName: string) => ({ driverId, givenName, familyName })
@@ -26,5 +27,19 @@ describe('timeAgo', () => {
     expect(timeAgo('2026-12-06T17:59:40Z', now)).toBe('przed chwilą')
     expect(timeAgo('2026-12-06T17:35:00Z', now)).toBe('25 min temu')
     expect(timeAgo('2026-12-06T15:00:00Z', now)).toBe('3 godz. temu')
+  })
+})
+
+describe('shown – polska wersja newsa', () => {
+  const base = { id: 'a', title: 'Norris signs new deal', url: 'https://x', source: 'bbc', sourceName: 'BBC', date: '2026-12-01T10:00:00Z', excerpt: 'McLaren confirms.', tags: [] }
+  it('pokazuje tłumaczenie, gdy jest', () => {
+    expect(shown({ ...base, pl: { title: 'Norris podpisuje nowy kontrakt', excerpt: 'McLaren potwierdza.' } })).toEqual({
+      title: 'Norris podpisuje nowy kontrakt',
+      excerpt: 'McLaren potwierdza.',
+      translated: true,
+    })
+  })
+  it('bez tłumaczenia zostaje oryginał', () => {
+    expect(shown(base)).toEqual({ title: base.title, excerpt: base.excerpt, translated: false })
   })
 })

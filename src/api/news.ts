@@ -8,6 +8,8 @@ export interface NewsItem {
   date: string
   excerpt: string
   tags: string[]
+  /** Polskie tłumaczenie tytułu i zajawki (scripts/translate_news.py); brak = jeszcze tylko oryginał. */
+  pl?: { title: string; excerpt: string }
 }
 export interface NewsFeed {
   updated: string
@@ -27,4 +29,10 @@ export function getNews(): Promise<NewsFeed | null> {
     .catch(() => null)
   cache = { at: Date.now(), p }
   return p
+}
+
+/** Tytuł i zajawka do pokazania: po polsku, gdy jest tłumaczenie, inaczej oryginał. */
+export function shown(n: NewsItem): { title: string; excerpt: string; translated: boolean } {
+  if (n.pl?.title) return { title: n.pl.title, excerpt: n.pl.excerpt || n.excerpt, translated: true }
+  return { title: n.title, excerpt: n.excerpt, translated: false }
 }
