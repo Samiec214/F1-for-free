@@ -4,9 +4,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
-  # Co 6 godzin pobieramy najnowsze wydanie F1DB (nowe wyniki po każdym wyścigu).
+  # Najnowsze wydanie F1DB: w weekendy wyścigowe (pt–pn, UTC) co 20 minut, w tygodniu co 6 godzin.
+  # Repozytorium jest publiczne, więc minuty GitHub Actions są darmowe; jedna publikacja trwa ok. 1 minuty.
   schedule:
-    - cron: '17 */6 * * *'
+    - cron: '7,27,47 * * * 5,6,0,1'
+    - cron: '17 */6 * * 2,3,4'
 
 permissions:
   contents: read
