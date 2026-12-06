@@ -20,7 +20,7 @@ import urllib.request
 sys.path.insert(0, os.path.dirname(__file__))
 from build_news import OUT, UA, source_key  # noqa: E402
 
-MT = 'quickmt-en-pl-v4'  # zmiana wersji = ponowne tłumaczenie po poprawkach słownika
+MT = 'quickmt-en-pl-v8'  # zmiana wersji = ponowne tłumaczenie po poprawkach słownika
 MT_REPO = 'https://huggingface.co/quickmt/quickmt-en-pl/resolve/main/'
 MT_FILES = ['config.json', 'model.bin', 'source_vocabulary.json', 'target_vocabulary.json', 'src.spm.model', 'tgt.spm.model']
 MT_DIR = os.environ.get('NEWS_MT_DIR', os.path.expanduser('~/.cache/pitwall/quickmt-en-pl'))
@@ -47,6 +47,17 @@ PRE = [
     (r"\b(\w+) (proud|happy|delighted|frustrated|disappointed|furious) as\b", r'\1 is \2 because'),
     (r"\b(\w+) to stay at (\w+(?: \w+)?) as\b", r'\1 will stay at \2 because'),
     (r" as (?=[A-Z])", ', while '),
+    (r"\bmaiden (F1 |Formula 1 |GP |grand prix )?podium\b", 'first podium finish of his career'),
+    (r"\bmaiden (F1 |Formula 1 |GP |grand prix )?(win|victory|pole|points)\b", r'first \1\2 of his career'),
+    (r"\bas (the )?pole-?sitter\b", 'while the driver who started from pole position'),
+    (r"\b[Pp]ole-?sitter\b", 'driver who started from pole position'),
+    (r"\bfront row\b", 'first row of the starting grid'),
+    (r"\bto the (chequered |checkered )?flag\b", 'until the finish'),
+    (r"\bretires\b(?! from)", 'retires from the race'),
+    (r"\b[Rr]ookie\b", 'debut driver'),
+    (r"\bsilly season\b", 'driver transfer market'),
+    (r"\bDNF\b", 'retirement from the race'),
+    (r"\bteam-?mate\b", 'teammate'),
     (r"\bconstructors' standings\b", "constructors' championship"),
     (r"\bteams' standings\b", "constructors' championship"),
     (r"\bstewards\b", 'race judges'),
@@ -68,6 +79,11 @@ POST = [
     (r"\bFerrari poprosił\b", 'Ferrari poprosiło'),
     (r"\bo jeden okrążenie\b", 'o jedno okrążenie'),
     (r"\bjeden okrążenie\b", 'jedno okrążenie'),
+    (r"\b(?:pierwsze miejsce na podium|pierwsze podium) w (?:swojej )?karierze\b", 'pierwsze podium w karierze'),
+    (r"\bprzechodzi na emeryturę z wyścigu\b", 'odpada z wyścigu'),
+    (r"\bprzeszedł na emeryturę z wyścigu\b", 'odpadł z wyścigu'),
+    (r"\b(rzędu |rząd |polu )?siatki startowej\b", lambda m: (m.group(1) or '') + 'pola startowego'),
+    (r"\bsiatce startowej\b", 'polu startowym'),
 ]
 POST_RE = [(re.compile(a), b) for a, b in POST]
 
