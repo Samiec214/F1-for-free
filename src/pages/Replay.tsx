@@ -5,13 +5,14 @@ import { getLaps, getPitStops, getRaceResults, getSchedule } from '../api/f1'
 import { Empty, ErrorBox, Flag, Loader, PageHeader } from '../components/ui'
 import { useAsync } from '../hooks/useAsync'
 import { fmtLap, raceDate, weekendRange } from '../lib/format'
-import { OPENF1_FIRST_SEASON } from '../api/openf1'
+import { OPENF1_FIRST_SEASON, getRaceControl } from '../api/openf1'
 import { findCircuit, pointAt, type TrackGeometry } from '../lib/circuits'
 import { setupLive, type LiveSetup } from '../lib/livepos'
 import { buildReplay, stateAt, type ReplayModel } from '../lib/replay'
 import { teamColor } from '../lib/teams'
 import { useCurrentSeason } from '../season'
 import { raceNamePl, raceShortPl } from '../lib/pl'
+import { neutralAt, neutralWindows } from '../lib/strategy'
 
 const SPEEDS = [1, 10, 30, 60, 120]
 const ROW_H = 38
@@ -125,10 +126,18 @@ function useLive(season: string, raceDate: string | undefined, model: ReplayMode
   return state
 }
 
+const NEUTRAL_LABEL = { SC: 'SAFETY CAR', VSC: 'WIRTUALNY SAFETY CAR', RED: 'CZERWONA FLAGA' } as const
+/** Smuga za bolidem: tyle punktów co tyle ms czasu wyścigu wstecz. */
+const TRAIL_STEPS = 6
+const TRAIL_MS = 600
+
 function LiveTrack({ model, t, setup }: { model: ReplayModel; t: number; setup: LiveSetup }) {
   const { live, outline } = setup
   const ms = live.startMs + t * 1000
   useEffect(() => live.ensure(ms), [live, Math.floor(ms / 10000)]) // eslint-disable-line react-hooks/exhaustive-deps
+  const rc = useAsync(() => getRaceControl(live.sessionKey), [live.sessionKey])
+  const windows = useMemo(() => (rc.data ? neutralWindows(rc.data) : []), [rc.data])
+  const neutral = neutralAt(windows, ms)
   const cars = stateAt(model, t)
   const leader = cars[0]
   const lapNo = Math.min(model.totalLaps, (leader?.lap ?? 0) + (leader?.done ? 0 : 1))
@@ -136,30 +145,66 @@ function LiveTrack({ model, t, setup }: { model: ReplayModel; t: number; setup: 
   const [sx, sy] = outline.start
   const ang = (Math.atan2(outline.next[1] - sy, outline.next[0] - sx) * 180) / Math.PI
   const loading = !live.isLoaded(ms)
+  const shown = [...cars]
+    .reverse()
+    .map((c) => {
+      if (c.out || (c.done && t > c.d.cum[c.d.cum.length - 1] + 60)) return null
+      const p = live.positionAt(c.d.number, ms)
+      if (!p) return null
+      const trail: [number, number][] = [outline.toSvg(p[0], p[1])]
+      for (let k = 1; k <= TRAIL_STEPS; k++) {
+        const q = live.positionAt(c.d.number, ms - k * TRAIL_MS)
+        if (!q) break
+        const pt = outline.toSvg(q[0], q[1])
+        const prev = trail[trail.length - 1]
+        if (Math.hypot(pt[0] - prev[0], pt[1] - prev[1]) > 120) break // skok (np. aleja serwisowa)
+        trail.push(pt)
+      }
+      return { c, idx: cars.indexOf(c), trail }
+    })
+    .filter((x) => x != null)
   return (
-    <div className="track-wrap">
-      <svg viewBox={`${-pad} ${-pad} ${outline.w + pad * 2} ${outline.h + pad * 2}`} className="track real">
+    <div className={`track-wrap${neutral ? ` neutral-${neutral.toLowerCase()}` : ''}`}>
+      <svg viewBox={`${-pad} ${-pad} ${outline.w + pad * 2} ${outline.h + pad * 2}`} className="track real live-map">
+        <defs>
+          <linearGradient id="asphalt" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stopColor="#3a3d4a" />
+            <stop offset="1" stopColor="#262833" />
+          </linearGradient>
+        </defs>
+        <path d={outline.d} className="track-glow" />
         <path d={outline.d} className="track-outline" />
+        {outline.sectors?.map((d, i) => <path key={i} d={d} className={`track-sector s${i + 1}`} />)}
         <path d={outline.d} className="track-surface" />
         <path d={outline.d} className="track-center" />
         <g transform={`translate(${sx},${sy}) rotate(${ang + 90})`}>
-          <rect x={-22} y={-4} width={44} height={8} className="finish-line" />
+          <rect x={-20} y={-6} width={40} height={12} className="finish-line" />
+          <rect x={-20} y={-6} width={10} height={6} className="finish-check" />
+          <rect x={0} y={-6} width={10} height={6} className="finish-check" />
+          <rect x={-10} y={0} width={10} height={6} className="finish-check" />
+          <rect x={10} y={0} width={10} height={6} className="finish-check" />
         </g>
-        {[...cars].reverse().map((c) => {
-          if (c.out || (c.done && t > c.d.cum[c.d.cum.length - 1] + 60)) return null
-          const p = live.positionAt(c.d.number, ms)
-          if (!p) return null
-          const [x, y] = outline.toSvg(p[0], p[1])
-          const idx = cars.indexOf(c)
+        <g className="trails">
+          {shown.map(({ c, trail }) =>
+            trail.length > 1 ? (
+              <polyline
+                key={c.d.id}
+                points={trail.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ')}
+                stroke={c.d.color}
+                className="car-trail"
+              />
+            ) : null,
+          )}
+        </g>
+        {shown.map(({ c, idx, trail }) => {
+          const [x, y] = trail[0]
           return (
-            <g key={c.d.id} transform={`translate(${x},${y})`} className="car live">
+            <g key={c.d.id} transform={`translate(${x},${y})`} className={`car live${idx === 0 ? ' leader' : ''}`}>
               {c.inPit && <circle r={26} className="pit-ring" />}
-              <circle r={idx === 0 ? 19 : 15} fill={c.d.color} stroke="#0b0b0f" strokeWidth={5} />
-              {idx < 3 && (
-                <text y={-28} textAnchor="middle" className="car-label">
-                  {c.d.code}
-                </text>
-              )}
+              <circle r={idx === 0 ? 18 : 14} fill={c.d.color} className="car-dot" />
+              <text y={idx === 0 ? -27 : -22} textAnchor="middle" className={`car-label${idx < 3 ? '' : ' minor'}`}>
+                {c.d.code}
+              </text>
             </g>
           )
         })}
@@ -168,6 +213,14 @@ function LiveTrack({ model, t, setup }: { model: ReplayModel; t: number; setup: 
         <b>{lapNo}</b>
         <span>/ {model.totalLaps} okr.</span>
       </div>
+      {neutral && <div className={`neutral-badge ${neutral.toLowerCase()}`}>{NEUTRAL_LABEL[neutral]}</div>}
+      {outline.sectors && (
+        <div className="sector-legend">
+          <span className="s1">S1</span>
+          <span className="s2">S2</span>
+          <span className="s3">S3</span>
+        </div>
+      )}
       {loading && <div className="live-loading">Wczytuję pozycje z OpenF1…</div>}
     </div>
   )

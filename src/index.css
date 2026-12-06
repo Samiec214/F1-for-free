@@ -253,6 +253,28 @@ table.results { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
 .track-surface { fill: none; stroke: #2c2e38; stroke-width: 34; stroke-linejoin: round; stroke-linecap: round; filter: drop-shadow(0 0 18px rgba(225, 6, 0, 0.18)); }
 .track-center { fill: none; stroke: rgba(255, 255, 255, 0.14); stroke-width: 2; stroke-dasharray: 10 14; }
 .finish-line { fill: #fff; stroke: #0b0b0f; stroke-width: 2; }
+.finish-check { fill: #0b0b0f; }
+.live-map .track-glow { fill: none; stroke: rgba(225, 6, 0, 0.16); stroke-width: 70; stroke-linejoin: round; filter: blur(14px); transition: stroke 0.6s; }
+.live-map .track-outline { stroke-width: 50; }
+.live-map .track-surface { stroke: url(#asphalt); stroke-width: 36; filter: none; transition: stroke 0.6s; }
+.live-map .track-center { stroke: rgba(255, 255, 255, 0.1); }
+.track-sector { fill: none; stroke-width: 46; stroke-linejoin: round; stroke-linecap: butt; opacity: 0.75; }
+.track-sector.s1, .sector-legend .s1 { stroke: #e10600; color: #ff4d47; }
+.track-sector.s2, .sector-legend .s2 { stroke: #2f80ed; color: #5aa0ff; }
+.track-sector.s3, .sector-legend .s3 { stroke: #f5c518; color: #f5c518; }
+.car-trail { fill: none; stroke-width: 9; stroke-linecap: round; stroke-linejoin: round; opacity: 0.35; }
+.car-dot { stroke: #0b0b0f; stroke-width: 5; }
+.car.leader .car-dot { stroke: #fff; stroke-width: 4; }
+.car-label.minor { font-size: 17px; stroke-width: 6px; fill: rgba(255, 255, 255, 0.8); }
+.neutral-sc .live-map .track-surface, .neutral-vsc .live-map .track-surface { stroke: #6b5a12; }
+.neutral-sc .live-map .track-glow, .neutral-vsc .live-map .track-glow { stroke: rgba(245, 197, 24, 0.35); }
+.neutral-red .live-map .track-surface { stroke: #5a1614; }
+.neutral-red .live-map .track-glow { stroke: rgba(225, 6, 0, 0.5); }
+.neutral-badge { position: absolute; left: 50%; top: 4px; transform: translateX(-50%); padding: 4px 12px; border-radius: 6px; font-weight: 900; font-size: 0.8rem; letter-spacing: 0.08em; color: #0b0b0f; background: var(--gold); animation: neutral-pulse 1.4s ease-in-out infinite; }
+.neutral-badge.red { background: #e10600; color: #fff; }
+@keyframes neutral-pulse { 50% { opacity: 0.65; } }
+.sector-legend { position: absolute; right: 8px; bottom: 4px; display: flex; gap: 8px; font-size: 0.72rem; font-weight: 800; }
+@media (prefers-reduced-motion: reduce) { .neutral-badge { animation: none; } }
 .pit-ring { fill: none; stroke: var(--gold); stroke-width: 5; stroke-dasharray: 8 6; }
 .track-info { position: absolute; left: 6px; top: 0; display: flex; align-items: baseline; gap: 6px; }
 .track-info b { font-size: 2.2rem; font-weight: 900; font-style: italic; line-height: 1; }

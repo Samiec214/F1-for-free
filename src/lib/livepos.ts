@@ -219,12 +219,14 @@ export interface LiveOutline {
   h: number
   start: [number, number]
   next: [number, number]
+  /** trzy sektory toru jako osobne ścieżki SVG (gdy znamy czasy sektorów) */
+  sectors?: string[]
   /** przelicza współrzędne OpenF1 na współrzędne SVG mapy */
   toSvg: (x: number, y: number) => [number, number]
 }
 
 /** Kształt toru narysowany z prawdziwego przejazdu zwycięzcy (jedno czyste okrążenie). */
-export function buildOutline(points: OF1Location[]): LiveOutline | null {
+export function buildOutline(points: OF1Location[], sectorFrac?: [number, number]): LiveOutline | null {
   const pts = points.filter((p) => p.x !== 0 || p.y !== 0)
   if (pts.length < 50) return null
   const xs = pts.map((p) => p.x)
@@ -236,8 +238,37 @@ export function buildOutline(points: OF1Location[]): LiveOutline | null {
   const s = 1000 / Math.max(maxX - minX, maxY - minY)
   const toSvg = (x: number, y: number): [number, number] => [(x - minX) * s, (maxY - y) * s]
   const svg = pts.map((p) => toSvg(p.x, p.y))
-  const d = svg.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`).join(' ') + ' Z'
-  return { d, w: (maxX - minX) * s, h: (maxY - minY) * s, start: svg[0], next: svg[Math.min(5, svg.length - 1)], toSvg }
+  const line = (part: [number, number][]) => part.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`).join(' ')
+  const d = line(svg) + ' Z'
+  let sectors: string[] | undefined
+  if (sectorFrac) {
+    // granice sektorów wg czasu przejazdu (ułamek czasu okrążenia)
+    const t0 = new Date(pts[0].date).getTime()
+    const span = new Date(pts[pts.length - 1].date).getTime() - t0
+    const cut = sectorFrac.map((f) => {
+      const at = t0 + f * span
+      const i = pts.findIndex((p) => new Date(p.date).getTime() >= at)
+      return i < 0 ? pts.length - 1 : i
+    })
+    if (span > 0 && cut[0] > 0 && cut[1] > cut[0] && cut[1] < pts.length - 1) {
+      sectors = [line(svg.slice(0, cut[0] + 1)), line(svg.slice(cut[0], cut[1] + 1)), line([...svg.slice(cut[1]), svg[0]])]
+    }
+  }
+  return { d, w: (maxX - minX) * s, h: (maxY - minY) * s, start: svg[0], next: svg[Math.min(5, svg.length - 1)], sectors, toSvg }
+}
+
+/** Ułamki czasu okrążenia, w których kończą się sektory 1 i 2. */
+export function sectorFractions(lap: {
+  duration_sector_1?: number | null
+  duration_sector_2?: number | null
+  duration_sector_3?: number | null
+}): [number, number] | undefined {
+  const a = lap.duration_sector_1
+  const b = lap.duration_sector_2
+  const c = lap.duration_sector_3
+  if (!a || !b || !c) return undefined
+  const all = a + b + c
+  return [a / all, (a + b) / all]
 }
 
 export interface LiveSetup {
@@ -265,7 +296,7 @@ export async function setupLive(
   if (!clean?.date_start || !clean.lap_duration) return null
   const from = new Date(clean.date_start).getTime()
   const pts = await getLocations(session.session_key, from, from + clean.lap_duration * 1000, winnerNumber)
-  const outline = buildOutline(pts)
+  const outline = buildOutline(pts, sectorFractions(clean))
   if (!outline) return null
   const track = new TrackPath(pts.filter((p) => p.x !== 0 || p.y !== 0))
   return { live: new LivePositions(session.session_key, startMs, track), outline }
