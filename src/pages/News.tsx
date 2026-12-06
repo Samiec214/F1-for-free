@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { getConstructorStandings, getSeasonDrivers } from '../api/f1'
-import { getNews, type NewsItem } from '../api/news'
+import { getNews, shown, type NewsItem } from '../api/news'
 import { Empty, ErrorBox, Loader, PageHeader } from '../components/ui'
 import { useAsync, useNow } from '../hooks/useAsync'
 import { findMentions, timeAgo, type Mention } from '../lib/news'
@@ -48,7 +48,7 @@ export default function News() {
         (cat === 'all' || n.tags.includes(cat)) &&
         (source === 'all' || n.source === source) &&
         (!who || n.mentions.some((m) => m.id === who)) &&
-        (!query || `${n.title} ${n.excerpt}`.toLowerCase().includes(query)),
+        (!query || `${n.title} ${n.excerpt} ${n.pl?.title ?? ''} ${n.pl?.excerpt ?? ''}`.toLowerCase().includes(query)),
     )
   }, [data, cat, source, who, q])
 
@@ -63,8 +63,8 @@ export default function News() {
     <>
       <PageHeader kicker="Z padoku" title="Newsy F1">
         <p className="muted">
-          Najświeższe wiadomości z czołowych redakcji F1: transfery i kontrakty, zmiany w zespołach, decyzje FIA. Pełne
-          artykuły czytasz u źródła. Aktualizacja: {timeAgo(data.updated, now)}.
+          Najświeższe wiadomości z czołowych redakcji F1: transfery i kontrakty, zmiany w zespołach, decyzje FIA. Nagłówki
+          i zajawki po polsku, pełne artykuły u źródła. Aktualizacja: {timeAgo(data.updated, now)}.
         </p>
       </PageHeader>
 
@@ -115,7 +115,7 @@ export default function News() {
       )}
       <p className="muted small center news-credits">
         Nagłówki i krótkie zajawki z kanałów RSS: {data.sources.map((s) => s.name).join(', ')}. Prawa do treści należą do
-        wydawców.
+        wydawców. Polskie wersje to automatyczne tłumaczenie (otwarty model Argos Translate), oryginał zawsze pod linkiem.
       </p>
     </>
   )
@@ -134,6 +134,7 @@ function NewsCard({
   catName: (id: string) => string
   onWho: (id: string) => void
 }) {
+  const t = shown(n)
   return (
     <article className={`news-card${lead ? ' lead' : ''}`}>
       <div className="news-meta">
@@ -145,12 +146,24 @@ function NewsCard({
           </span>
         ))}
       </div>
-      <h3>
+      <h3 lang={t.translated ? 'pl' : 'en'}>
         <a href={n.url} target="_blank" rel="noopener noreferrer">
-          {n.title}
+          {t.title}
         </a>
       </h3>
-      {n.excerpt && <p className="news-excerpt">{n.excerpt}</p>}
+      {t.translated && (
+        <p className="news-original" lang="en">
+          {n.title}
+        </p>
+      )}
+      {t.excerpt && (
+        <p className="news-excerpt" lang={t.translated ? 'pl' : 'en'}>
+          {t.excerpt}
+        </p>
+      )}
+      <a className="news-read" href={n.url} target="_blank" rel="noopener noreferrer">
+        Czytaj całość: {n.sourceName} (EN) ↗
+      </a>
       {!!n.mentions.length && (
         <div className="news-mentions">
           {n.mentions.map((m) =>

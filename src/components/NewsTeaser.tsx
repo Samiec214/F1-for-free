@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { getNews } from '../api/news'
+import { getNews, shown } from '../api/news'
 import { useAsync, useNow } from '../hooks/useAsync'
 import { timeAgo } from '../lib/news'
 
@@ -19,7 +19,7 @@ export function NewsTeaser() {
         {items.map((n) => (
           <li key={n.id}>
             <a href={n.url} target="_blank" rel="noopener noreferrer">
-              {n.title}
+              {shown(n).title}
             </a>
             <span className="muted small">
               {n.sourceName} · {timeAgo(n.date, now)}
