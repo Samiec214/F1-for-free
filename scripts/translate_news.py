@@ -20,11 +20,66 @@ import urllib.request
 sys.path.insert(0, os.path.dirname(__file__))
 from build_news import OUT, UA, source_key  # noqa: E402
 
-MT = 'quickmt-en-pl'
+MT = 'quickmt-en-pl-v2'  # zmiana wersji = ponowne tłumaczenie po poprawkach słownika
 MT_REPO = 'https://huggingface.co/quickmt/quickmt-en-pl/resolve/main/'
 MT_FILES = ['config.json', 'model.bin', 'source_vocabulary.json', 'target_vocabulary.json', 'src.spm.model', 'tgt.spm.model']
 MT_DIR = os.environ.get('NEWS_MT_DIR', os.path.expanduser('~/.cache/pitwall/quickmt-en-pl'))
 SENT_RE = re.compile(r'(?<=[.!?…])\s+(?=["“‘\'A-Z0-9])')
+
+ORDINALS = ('first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth thirteenth fourteenth '
+            'fifteenth sixteenth seventeenth eighteenth nineteenth twentieth twenty-first twenty-second').split()
+# Słownik F1. PRE: angielski „język nagłówków” zamieniamy na pełniejsze zdania, które model rozumie.
+PRE = [
+    (r"\bhit with\b", 'given'),
+    (r"\bsnatches\b", 'takes'),
+    (r"\bsnatched\b", 'took'),
+    (r"\bP(1\d|2[0-2]|[1-9])\b", lambda m: ORDINALS[int(m.group(1)) - 1] + ' place'),
+    (r"\bwith (a |an )?(penultimate|final|last)-lap (move|pass|overtake)\b", r'with a \3 on the \2 lap'),
+    (r"\b(penultimate|final|last)-lap (move|pass|overtake)\b", r'\2 on the \1 lap'),
+    (r"\bPitting\b", 'Making a pit stop'),
+    (r"\bpitting\b", 'making a pit stop'),
+    (r"\b(\w+) (proud|happy|delighted|frustrated|disappointed|furious) as\b", r'\1 is \2 because'),
+    (r"\b(\w+) to stay at (\w+(?: \w+)?) as\b", r'\1 will stay at \2 because'),
+    (r" as (?=[A-Z])", ', while '),
+    (r"\bconstructors' standings\b", "constructors' championship"),
+    (r"\bteams' standings\b", "constructors' championship"),
+    (r"\bstewards\b", 'race judges'),
+    (r"\bStewards\b", 'Race judges'),
+    (r"\bcost cap\b", 'budget limit'),
+    (r"\bcharge through the field\b", 'climb through the field'),
+    (r"\bgoverning body\b", 'federation'),
+]
+PRE_RE = [(re.compile(a), b) for a, b in PRE]
+# POST: polskie poprawki typowych potknięć modelu i terminów F1.
+POST = [
+    (r"\b[Ss]tewardowie\b", 'Sędziowie'),
+    (r"\bstewardów\b", 'sędziów'),
+    (r"\brankingu konstruktorów\b", 'klasyfikacji konstruktorów'),
+    (r"\branking konstruktorów\b", 'klasyfikacja konstruktorów'),
+    (r"\bklasyfikacji drużyn\b", 'klasyfikacji konstruktorów'),
+    (r"\blimit(u|ów)? kosztów\b", 'limitu budżetowego'),
+    (r"\bKierowca McLaren\b", 'Kierowca McLarena'),
+    (r"\bFerrari poprosił\b", 'Ferrari poprosiło'),
+]
+POST_RE = [(re.compile(a), b) for a, b in POST]
+
+
+def pre(s):
+    for rx, rep in PRE_RE:
+        s = rx.sub(rep, s)
+    return s
+
+
+def post(s):
+    for rx, rep in POST_RE:
+        s = rx.sub(rep, s)
+    # polskie cudzysłowy; niedomknięty cudzysłów usuwamy
+    s = re.sub(r'["“]([^"”]+)["”]', r'„\1”', s)
+    s = s.replace("'", '’') if s.count("'") == 1 else s
+    if s.count('"') % 2:
+        s = s.replace('"', '')
+    return s
+
 
 def download(url, path, timeout=300):
     req = urllib.request.Request(url, headers={'User-Agent': UA})
@@ -47,14 +102,14 @@ class QuickMT:
         for name in MT_FILES:
             if not os.path.exists(os.path.join(path, name)):
                 download(MT_REPO + name, os.path.join(path, name))
-        self.tr = ctranslate2.Translator(path, device='cpu', inter_threads=1, intra_threads=os.cpu_count() or 2)
+        self.tr = ctranslate2.Translator(path, device='cpu', compute_type='int8', inter_threads=1, intra_threads=os.cpu_count() or 2)
         self.src = sentencepiece.SentencePieceProcessor(model_file=os.path.join(path, 'src.spm.model'))
         self.tgt = sentencepiece.SentencePieceProcessor(model_file=os.path.join(path, 'tgt.spm.model'))
 
     def batch(self, texts):
         sents, owner = [], []
         for i, t in enumerate(texts):
-            for s in SENT_RE.split(t.strip()) if t.strip() else []:
+            for s in SENT_RE.split(pre(t.strip())) if t.strip() else []:
                 sents.append(s)
                 owner.append(i)
         if not sents:
@@ -64,7 +119,7 @@ class QuickMT:
         out = [[] for _ in texts]
         for i, r in zip(owner, res):
             out[i].append(self.tgt.decode(r.hypotheses[0]))
-        return [tidy(' '.join(parts)) for parts in out]
+        return [post(tidy(' '.join(parts))) for parts in out]
 
     def translate(self, items):
         titles = self.batch([i['title'] for i in items])
