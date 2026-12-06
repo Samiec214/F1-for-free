@@ -20,7 +20,7 @@ import urllib.request
 sys.path.insert(0, os.path.dirname(__file__))
 from build_news import OUT, UA, source_key  # noqa: E402
 
-MT = 'quickmt-en-pl-v3'  # zmiana wersji = ponowne tłumaczenie po poprawkach słownika
+MT = 'quickmt-en-pl-v4'  # zmiana wersji = ponowne tłumaczenie po poprawkach słownika
 MT_REPO = 'https://huggingface.co/quickmt/quickmt-en-pl/resolve/main/'
 MT_FILES = ['config.json', 'model.bin', 'source_vocabulary.json', 'target_vocabulary.json', 'src.spm.model', 'tgt.spm.model']
 MT_DIR = os.environ.get('NEWS_MT_DIR', os.path.expanduser('~/.cache/pitwall/quickmt-en-pl'))
@@ -32,7 +32,7 @@ ORDINALS = ('first second third fourth fifth sixth seventh eighth ninth tenth el
 PRE = [
     (r"\b(hit with|given|handed)( a| an)? (post-race |grid |time )?penalty\b", r'receives a \3penalty'),
     (r"\bslips to\b", 'drops to'),
-    (r", dropping (\w+) (behind|to)\b", r', which drops \1 \2'),
+    (r", dropping (\w+) (behind|to)\b", r', and \1 drops \2'),
     (r"\b(clinches|secures|seals) (\w+th|second|third|first)\b", r'finishes \2'),
     (r"\bbest shot at\b", 'best chance of'),
     (r"(^|\s)'([^']{2,40})'(?=[\s.,:;!?]|$)", r'\1"\2"'),
@@ -66,6 +66,8 @@ POST = [
     (r"\blimit(u|ów)? kosztów\b", 'limitu budżetowego'),
     (r"\bKierowca McLaren\b", 'Kierowca McLarena'),
     (r"\bFerrari poprosił\b", 'Ferrari poprosiło'),
+    (r"\bo jeden okrążenie\b", 'o jedno okrążenie'),
+    (r"\bjeden okrążenie\b", 'jedno okrążenie'),
 ]
 POST_RE = [(re.compile(a), b) for a, b in POST]
 
