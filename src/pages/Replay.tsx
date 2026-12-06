@@ -5,7 +5,8 @@ import { getLaps, getPitStops, getRaceResults, getSchedule } from '../api/f1'
 import { Empty, ErrorBox, Flag, Loader, PageHeader } from '../components/ui'
 import { useAsync } from '../hooks/useAsync'
 import { fmtLap, raceDate, weekendRange } from '../lib/format'
-import { OPENF1_FIRST_SEASON, getRaceControl } from '../api/openf1'
+import { OPENF1_FIRST_SEASON, findRaceSession, getRaceBundle, getRaceControl } from '../api/openf1'
+import { fromOpenF1, of1Color } from '../lib/of1race'
 import { findCircuit, pointAt, type TrackGeometry } from '../lib/circuits'
 import { setupLive, type LiveSetup } from '../lib/livepos'
 import { buildReplay, stateAt, type ReplayModel } from '../lib/replay'
@@ -82,15 +83,35 @@ function useReplayData(season: string, round: string) {
   const state = useAsync(async () => {
     setProgress(0)
     const race = await getRaceResults(season, round)
-    if (!race?.Results?.length) return null
-    const [laps, pits] = await Promise.all([
-      getLaps(season, round, (done, total) => setProgress(done / Math.max(1, total))),
-      getPitStops(season, round),
-    ])
-    if (!laps.length) return { race, model: null }
-    return { race, model: buildReplay(laps, pits, race.Results, teamColor) }
+    if (race?.Results?.length) {
+      const [laps, pits] = await Promise.all([
+        getLaps(season, round, (done, total) => setProgress(done / Math.max(1, total))),
+        getPitStops(season, round),
+      ])
+      if (laps.length) return { race, model: buildReplay(laps, pits, race.Results, colorOf), source: 'jolpica' as const }
+    }
+    // Świeży wyścig: Jolpica publikuje wyniki z opóźnieniem, OpenF1 ma je zaraz po mecie.
+    const fresh = Number(season) >= OPENF1_FIRST_SEASON ? await fromOpenF1Race(season, round).catch(() => null) : null
+    if (fresh) return fresh
+    return race?.Results?.length ? { race, model: null, source: 'jolpica' as const } : null
   }, [season, round])
   return { ...state, progress }
+}
+
+const colorOf = (constructorId: string) => of1Color(constructorId) ?? teamColor(constructorId)
+
+async function fromOpenF1Race(season: string, round: string) {
+  const info = (await getSchedule(season)).find((r) => r.round === round)
+  if (!info) return null
+  const session = await findRaceSession(season, info.date)
+  if (!session || new Date(session.date_start).getTime() > Date.now()) return null
+  const data = fromOpenF1(await getRaceBundle(session.session_key))
+  if (!data || !data.laps.length) return null
+  return {
+    race: { ...info, Results: data.results },
+    model: buildReplay(data.laps, data.pits, data.results, colorOf),
+    source: 'openf1' as const,
+  }
 }
 
 type LiveState = { status: 'off' | 'loading' | 'error' } | { status: 'ready'; setup: LiveSetup }
@@ -445,7 +466,7 @@ export default function Replay() {
   if (loading) return <Loader label={`Pobieram czasy okrążeń… ${Math.round(progress * 100)}%`} progress={progress} />
   if (error) return <ErrorBox error={error} />
   if (!data) return <Empty>Ten wyścig jeszcze się nie odbył albo nie ma wyników.</Empty>
-  const { race } = data
+  const { race, source } = data
   const track = findCircuit(race.Circuit.Location.lat, race.Circuit.Location.long, season, race.raceName)
   if (!model)
     return (
@@ -471,6 +492,11 @@ export default function Replay() {
         <Link to="/symulacja">← Wybierz inny wyścig</Link>
         <Link to={`/${season}/wyscig/${round}`}>Wyniki końcowe →</Link>
       </div>
+      {source === 'openf1' && (
+        <p className="notice small">
+          Świeży wyścig: dane z OpenF1 zaraz po mecie. Oficjalne wyniki i punkty pojawią się w ciągu kilku godzin.
+        </p>
+      )}
       <PageHeader
         kicker={`Symulacja · Sezon ${season} · Runda ${round}`}
         title={
