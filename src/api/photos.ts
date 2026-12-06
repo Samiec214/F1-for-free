@@ -251,3 +251,56 @@ export async function getArticlePhoto(urls: (string | undefined)[], width = 1600
   }
   return photo
 }
+
+export interface CommonsFile extends PhotoCredit {
+  src: string
+  file: string
+}
+
+/** Konkretny plik z Wikimedia Commons: miniatura w danej szerokości oraz autor i licencja (jedno zapytanie). */
+export async function getCommonsFile(file: string, width = 1600): Promise<CommonsFile | null> {
+  const key = `${CACHE_PREFIX}file:${width}:${file}`
+  try {
+    const raw = localStorage.getItem(key)
+    if (raw) {
+      const { t: at, v } = JSON.parse(raw) as { t: number; v: CommonsFile | null }
+      if (Date.now() - at < TTL) return v
+    }
+  } catch {
+    /* brak localStorage */
+  }
+  const qs = new URLSearchParams({
+    action: 'query',
+    titles: `File:${file}`,
+    prop: 'imageinfo',
+    iiprop: 'url|extmetadata',
+    iiurlwidth: String(width),
+    iiextmetadatafilter: 'Artist|LicenseShortName|LicenseUrl',
+    format: 'json',
+    formatversion: '2',
+    origin: '*',
+  })
+  const res = await fetch(`https://commons.wikimedia.org/w/api.php?${qs}`)
+  if (!res.ok) return null
+  const json = (await res.json()) as {
+    query?: { pages?: { imageinfo?: { thumburl?: string; url?: string; extmetadata?: Record<string, { value: string }> }[] }[] }
+  }
+  const info = json.query?.pages?.[0]?.imageinfo?.[0]
+  const src = info?.thumburl ?? info?.url
+  const meta = info?.extmetadata ?? {}
+  const v: CommonsFile | null = src
+    ? {
+        src,
+        file,
+        artist: strip(meta.Artist?.value).slice(0, 120) || undefined,
+        license: strip(meta.LicenseShortName?.value) || undefined,
+        licenseUrl: meta.LicenseUrl?.value || undefined,
+      }
+    : null
+  try {
+    localStorage.setItem(key, JSON.stringify({ t: Date.now(), v }))
+  } catch {
+    /* brak miejsca */
+  }
+  return v
+}

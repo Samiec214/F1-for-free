@@ -144,6 +144,7 @@ table.results { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
 .hero-content { position: relative; }
 .hero h1 { font-size: clamp(2.2rem, 6vw, 4rem); font-weight: 900; text-transform: uppercase; font-style: italic; letter-spacing: -0.01em; }
 .hero-sub { font-size: 1.1rem; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: #d4d6db; }
+.hero-about { max-width: 560px; margin: 4px 0 10px; color: #c9ccd3; font-size: 0.95rem; line-height: 1.45; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.6); }
 .hero-actions { display: flex; gap: 10px; margin-top: 18px; flex-wrap: wrap; }
 .countdown { display: flex; gap: 12px; margin: 22px 0 6px; }
 .countdown div { min-width: 78px; padding: 12px 8px; text-align: center; background: rgba(0,0,0,0.45); border: 1px solid var(--line); border-radius: 14px; }
