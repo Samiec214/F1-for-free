@@ -207,6 +207,13 @@ export default function RaceDetail() {
         )}
       </PageHeader>
 
+      {race.data?.provisional && (
+        <p className="notice small">
+          Wyniki wstępne z OpenF1, zaraz po mecie. Oficjalne wyniki pojawią się w ciągu kilku godzin i zastąpią je
+          automatycznie (np. po karach sędziów).
+        </p>
+      )}
+
       <Tabs<Tab>
         value={tab}
         onChange={(t) => setParams(t === 'wyscig' ? {} : { tab: t })}
