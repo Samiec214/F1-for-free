@@ -52,7 +52,8 @@ function ttlFor(path: string): number {
   const m = path.match(/^\/(\d{4})/)
   if (m && Number(m[1]) < currentYear() - 1) return 1000 * 60 * 60 * 24 * 30
   if (path.startsWith('/drivers/') || path.startsWith('/seasons')) return 1000 * 60 * 60 * 12
-  return 1000 * 60 * 10
+  // bieżący sezon: krótko, żeby świeże wyniki z Jolpica pojawiały się szybko
+  return 1000 * 60 * 5
 }
 
 function readCache(key: string): MRData | null {
