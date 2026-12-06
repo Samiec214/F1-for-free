@@ -20,7 +20,7 @@ import urllib.request
 sys.path.insert(0, os.path.dirname(__file__))
 from build_news import OUT, UA, source_key  # noqa: E402
 
-MT = 'quickmt-en-pl-v4'  # zmiana wersji = ponowne tłumaczenie po poprawkach słownika
+MT = 'quickmt-en-pl-v5'  # zmiana wersji = ponowne tłumaczenie po poprawkach słownika
 MT_REPO = 'https://huggingface.co/quickmt/quickmt-en-pl/resolve/main/'
 MT_FILES = ['config.json', 'model.bin', 'source_vocabulary.json', 'target_vocabulary.json', 'src.spm.model', 'tgt.spm.model']
 MT_DIR = os.environ.get('NEWS_MT_DIR', os.path.expanduser('~/.cache/pitwall/quickmt-en-pl'))
@@ -47,6 +47,13 @@ PRE = [
     (r"\b(\w+) (proud|happy|delighted|frustrated|disappointed|furious) as\b", r'\1 is \2 because'),
     (r"\b(\w+) to stay at (\w+(?: \w+)?) as\b", r'\1 will stay at \2 because'),
     (r" as (?=[A-Z])", ', while '),
+    (r"\bmaiden (F1 |Formula 1 |GP |grand prix )?(win|victory|podium|pole|points)\b", r'first \1\2'),
+    (r"\b[Pp]ole-?sitter\b", 'driver starting from pole position'),
+    (r"\bfront row\b", 'first row of the grid'),
+    (r"\b[Rr]ookie\b", 'debut driver'),
+    (r"\bsilly season\b", 'driver transfer market'),
+    (r"\bDNF\b", 'retirement from the race'),
+    (r"\bteam-?mate\b", 'teammate'),
     (r"\bconstructors' standings\b", "constructors' championship"),
     (r"\bteams' standings\b", "constructors' championship"),
     (r"\bstewards\b", 'race judges'),
