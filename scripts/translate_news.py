@@ -3,7 +3,7 @@
 Tłumaczy tytuły i zajawki newsów (public/data/news.json) na polski – za darmo i offline.
 
 Silnik: otwarty model Argos Translate en→pl (licencja MIT/CC), uruchamiany przez
-CTranslate2 + SentencePiece, bez żadnych płatnych API. Tłumaczymy tylko to, co jest
+CTranslate2 (+ SentencePiece albo Moses/BPE – zależnie od paczki), bez żadnych płatnych API. Tłumaczymy tylko to, co jest
 nowe albo zmienione – gotowe tłumaczenia build_news.py przenosi z poprzedniej publikacji.
 Jeśli cokolwiek pójdzie nie tak, newsy zostają po angielsku (strona pokazuje oryginał).
 
@@ -33,17 +33,49 @@ def ensure_model(path):
         with urllib.request.urlopen(req, timeout=180) as r:
             zipfile.ZipFile(io.BytesIO(r.read())).extractall(path)
     model = os.path.dirname(glob.glob(os.path.join(path, '**', 'model.bin'), recursive=True)[0])
-    spm = glob.glob(os.path.join(path, '**', 'sentencepiece.model'), recursive=True)[0]
-    return model, spm
+    root = os.path.dirname(model)
+    for name in ('sentencepiece.model', 'bpe.model'):
+        if os.path.exists(os.path.join(root, name)):
+            return model, os.path.join(root, name)
+    raise FileNotFoundError(f'brak tokenizera w paczce: {sorted(os.listdir(root))}')
+
+
+class SentencePiece:
+    def __init__(self, file):
+        import sentencepiece
+        self.sp = sentencepiece.SentencePieceProcessor(model_file=file)
+
+    def encode(self, s):
+        return self.sp.encode(s)
+
+    def decode(self, tokens):
+        return self.sp.decode(tokens)
+
+
+class MosesBPE:
+    """Tokenizacja jak w Argos Translate dla paczek z bpe.model (Moses + subword-nmt)."""
+
+    def __init__(self, file):
+        from sacremoses import MosesDetokenizer, MosesPunctNormalizer, MosesTokenizer
+        from subword_nmt.apply_bpe import BPE
+        self.norm, self.tok, self.detok = MosesPunctNormalizer(lang='en'), MosesTokenizer('en'), MosesDetokenizer('pl')
+        with open(file, encoding='utf-8') as f:
+            self.bpe = BPE(f)
+
+    def encode(self, s):
+        words = ' '.join(self.tok.tokenize(self.norm.normalize(s), escape=False))
+        return self.bpe.segment_tokens(words.strip().split(' '))
+
+    def decode(self, tokens):
+        return self.detok.detokenize(' '.join(tokens).replace('@@ ', '').split(' '))
 
 
 class Translator:
     def __init__(self, path):
         import ctranslate2
-        import sentencepiece
-        model, spm = ensure_model(path)
+        model, tok = ensure_model(path)
         self.tr = ctranslate2.Translator(model, device='cpu', inter_threads=2, intra_threads=2)
-        self.sp = sentencepiece.SentencePieceProcessor(model_file=spm)
+        self.sp = SentencePiece(tok) if tok.endswith('sentencepiece.model') else MosesBPE(tok)
 
     def batch(self, texts):
         """Tłumaczy listę tekstów (zdanie po zdaniu), zachowując kolejność."""
@@ -54,7 +86,7 @@ class Translator:
                 owner.append(i)
         if not sents:
             return ['' for _ in texts]
-        res = self.tr.translate_batch([self.sp.encode(s, out_type=str) for s in sents], beam_size=4,
+        res = self.tr.translate_batch([self.sp.encode(s) for s in sents], beam_size=4,
                                       max_batch_size=32, replace_unknowns=True, length_penalty=0.2)
         out = [[] for _ in texts]
         for i, r in zip(owner, res):
