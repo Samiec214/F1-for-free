@@ -63,6 +63,10 @@ export function buildReplay(
     })
   }
 
+  // Okrążenia i postoje pochodzą z Jolpica, a wyniki (od 1950) z F1DB – identyfikatory kierowców
+  // bywają różne (np. „antonelli” vs „kimi_antonelli”, „sainz” vs „carlos_sainz_jr”).
+  const find = driverMatcher([...byId.keys()])
+
   // Mediana czasu okrążenia – zapas, gdy w danych brakuje pojedynczego czasu.
   const allTimes = laps.flatMap((l) => l.Timings.map((t) => parseLapTime(t.time))).filter((x): x is number => x != null)
   allTimes.sort((a, b) => a - b)
@@ -71,7 +75,7 @@ export function buildReplay(
   for (const lap of laps) {
     const n = Number(lap.number)
     for (const t of lap.Timings) {
-      const d = byId.get(t.driverId)
+      const d = byId.get(find(t.driverId) ?? '')
       if (!d) continue
       const time = parseLapTime(t.time)
       while (d.cum.length < n) {
@@ -85,7 +89,7 @@ export function buildReplay(
     }
   }
 
-  for (const p of pitStops) byId.get(p.driverId)?.pits.push({ lap: Number(p.lap), duration: p.duration })
+  for (const p of pitStops) byId.get(find(p.driverId) ?? '')?.pits.push({ lap: Number(p.lap), duration: p.duration })
 
   const drivers = [...byId.values()].filter((d) => d.cum.length > 1 || d.grid !== 99)
   const totalLaps = Math.max(0, ...drivers.map((d) => d.cum.length - 1))
@@ -246,4 +250,22 @@ export function stateAt(model: ReplayModel, t: number): CarState[] {
     }
   }
   return cars
+}
+
+/**
+ * Dopasowuje identyfikator kierowcy z Jolpica do identyfikatora z wyników (F1DB):
+ * najpierw dokładnie, potem po całych członach nazwy („sainz” ⊂ „carlos_sainz_jr”).
+ */
+export function driverMatcher(ids: string[]) {
+  const set = new Set(ids)
+  const cache = new Map<string, string | undefined>()
+  return (jid: string): string | undefined => {
+    if (set.has(jid)) return jid
+    if (cache.has(jid)) return cache.get(jid)
+    const needle = `_${jid.replace(/-/g, '_')}_`
+    const hits = ids.filter((id) => `_${id}_`.includes(needle))
+    const hit = hits.length === 1 ? hits[0] : undefined
+    cache.set(jid, hit)
+    return hit
+  }
 }
