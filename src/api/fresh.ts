@@ -39,7 +39,7 @@ async function scheduleRace(season: string, round: string): Promise<Race | undef
 }
 
 /** Kierowcy i ich zespoły z Jolpica – do przypięcia wyników z OpenF1 do właściwych profili. */
-async function resolver(season: string): Promise<Resolve> {
+export async function resolver(season: string): Promise<Resolve> {
   const [driversData, lastData, consData] = await Promise.all([
     api(`/${season}/drivers`, { limit: 100 }).catch(() => null),
     api(`/${season}/last/results`, { limit: 100 }).catch(() => null),

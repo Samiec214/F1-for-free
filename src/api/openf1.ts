@@ -203,6 +203,10 @@ export function getCarData(sessionKey: number, driverNumber: number, fromMs: num
   )
 }
 
+/** Sam wynik sesji i lista kierowców – lekkie sprawdzenie decyzji sędziów po wyścigu. */
+export const getSessionResult = (sessionKey: number) => cached<OF1Result[]>(`session_result?session_key=${sessionKey}`)
+export const getSessionDrivers = (sessionKey: number) => cached<OF1Driver[]>(`drivers?session_key=${sessionKey}`)
+
 /** Cały wyścig z OpenF1 (kierowcy, wyniki, okrążenia, pit stopy, pole startowe) – zapas, gdy Jolpica jeszcze nie ma danych. */
 export async function getRaceBundle(session: OF1Session) {
   const k = session.session_key
