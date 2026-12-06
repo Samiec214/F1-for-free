@@ -69,6 +69,11 @@ def clean(s):
     return s
 
 
+def strip_suffix(title):
+    """„Tytuł | Formula 1”, „Tytuł | Brief” – dopiski działu/serwisu po kresce zbędne w nagłówku."""
+    return re.sub(r'(?:\s+\|\s+[^|]{1,60})+$', '', title).strip() or title
+
+
 def excerpt(s):
     s = clean(s)
     if len(s) <= EXCERPT:
@@ -107,7 +112,7 @@ def parse_feed(xml_bytes, feed):
     items = root.findall('./channel/item') or root.findall(f'{atom}entry')
     out = []
     for it in items:
-        title = clean(text(it, 'title', f'{atom}title'))
+        title = strip_suffix(clean(text(it, 'title', f'{atom}title')))
         link = text(it, 'link', f'{atom}link', 'guid')
         if not title or not link.startswith('http'):
             continue
@@ -148,6 +153,7 @@ def merge(fresh, previous, now):
     # przy duplikatach wygrywa wpis z datą (kanały bez dat dają tylko „pierwsze zauważenie”)
     fresh = sorted(fresh, key=lambda i: i.get('date') is None)
     for item in fresh + previous:
+        item['title'] = strip_suffix(item['title'])
         key_t = norm_title(item['title'])
         if item['url'] in seen_url or key_t in seen_title:
             continue
