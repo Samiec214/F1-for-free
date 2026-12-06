@@ -20,7 +20,7 @@ import urllib.request
 sys.path.insert(0, os.path.dirname(__file__))
 from build_news import OUT, UA, source_key  # noqa: E402
 
-MT = 'quickmt-en-pl-v6'  # zmiana wersji = ponowne tłumaczenie po poprawkach słownika
+MT = 'quickmt-en-pl-v7'  # zmiana wersji = ponowne tłumaczenie po poprawkach słownika
 MT_REPO = 'https://huggingface.co/quickmt/quickmt-en-pl/resolve/main/'
 MT_FILES = ['config.json', 'model.bin', 'source_vocabulary.json', 'target_vocabulary.json', 'src.spm.model', 'tgt.spm.model']
 MT_DIR = os.environ.get('NEWS_MT_DIR', os.path.expanduser('~/.cache/pitwall/quickmt-en-pl'))
@@ -79,6 +79,10 @@ POST = [
     (r"\bFerrari poprosił\b", 'Ferrari poprosiło'),
     (r"\bo jeden okrążenie\b", 'o jedno okrążenie'),
     (r"\bjeden okrążenie\b", 'jedno okrążenie'),
+    (r"\bprzechodzi na emeryturę z wyścigu\b", 'odpada z wyścigu'),
+    (r"\bprzeszedł na emeryturę z wyścigu\b", 'odpadł z wyścigu'),
+    (r"\b(rzędu |rząd |polu )?siatki startowej\b", lambda m: (m.group(1) or '') + 'pola startowego'),
+    (r"\bsiatce startowej\b", 'polu startowym'),
 ]
 POST_RE = [(re.compile(a), b) for a, b in POST]
 
