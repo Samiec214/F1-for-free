@@ -120,7 +120,9 @@ export function DriverAvatar({ driver, team, size = 44, number }: { driver: Driv
     }
   }, [driver.driverId, driver.givenName, driver.familyName])
   const src = photo && !broken ? photoUrl(photo, size) : undefined
-  return (
+  // Małe zdjęcia (tabele): numer obok zdjęcia, żeby nie zasłaniał twarzy; duże – plakietka w kolorze zespołu.
+  const beside = size < 48
+  const avatar = (
     <div
       className={src ? 'avatar has-photo' : 'avatar'}
       style={{ ['--team' as string]: color, width: size, height: size, fontSize: size * 0.3 }}
@@ -131,8 +133,17 @@ export function DriverAvatar({ driver, team, size = 44, number }: { driver: Driv
       ) : (
         <span>{initials}</span>
       )}
-      {number && <em>{number}</em>}
+      {number && !beside && <em>{number}</em>}
     </div>
+  )
+  if (!number || !beside) return avatar
+  return (
+    <>
+      {avatar}
+      <span className="num-tag" style={{ ['--team' as string]: color }} aria-label={`numer ${number}`}>
+        {number}
+      </span>
+    </>
   )
 }
 
