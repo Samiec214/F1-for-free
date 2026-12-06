@@ -148,7 +148,7 @@ PRE = [
     (r"\bbest shot at\b", 'best chance of'),
     (r"\b(\w+) (proud|happy|delighted|frustrated|disappointed|furious) as\b", r'\1 is \2 because'),
     (r"\b(\w+) to stay at (\w+(?: \w+)?) as\b", r'\1 will stay at \2 because'),
-    (r"\bas (the )?driver who started from POLEPOS\b", 'while the driver who started from POLEPOS'),
+    (r"\bas (the )?driver who started\b", "while the driver who started"),
     (r" as (?=[A-Z])", ', while '),
     (r"\b[Rr]ookie\b", 'debut driver'),
     (r"\bsilly season\b", 'driver transfer market'),
