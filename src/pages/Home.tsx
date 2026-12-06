@@ -169,8 +169,10 @@ export default function Home() {
             {constructors.slice(0, 5).map((c) => (
               <li key={c.Constructor.constructorId} style={{ ['--team' as string]: teamColor(c.Constructor.constructorId) }}>
                 <PosBadge pos={c.positionText} />
-                <TeamBadge team={c.Constructor} height={24} />
-                <TeamTag team={c.Constructor} />
+                <span className="mini-team">
+                  <TeamBadge team={c.Constructor} height={24} />
+                  <TeamTag team={c.Constructor} />
+                </span>
                 <div className="bar-wrap">
                   <div className="bar-fill" style={{ width: `${(Number(c.points) / maxCPts) * 100}%` }} />
                 </div>
