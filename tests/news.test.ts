@@ -1,0 +1,30 @@
+import { describe, expect, it } from 'vitest'
+import { findMentions, timeAgo } from '../src/lib/news'
+
+const d = (driverId: string, givenName: string, familyName: string) => ({ driverId, givenName, familyName })
+const c = (constructorId: string, name: string) => ({ constructorId, name })
+const drivers = [d('hamilton', 'Lewis', 'Hamilton'), d('max_verstappen', 'Max', 'Verstappen'), d('hulkenberg', 'Nico', 'Hülkenberg'), d('a', 'A', 'Smith'), d('b', 'B', 'Smith')]
+const teams = [c('red_bull', 'Red Bull'), c('rb', 'RB F1 Team'), c('ferrari', 'Ferrari'), c('audi', 'Audi')]
+
+describe('findMentions', () => {
+  it('znajduje kierowców i zespoły, także bez polskich/niemieckich znaków', () => {
+    const m = findMentions('Hulkenberg and Hamilton: Ferrari confirms Racing Bulls talks', drivers, teams)
+    expect(m.map((x) => x.id).sort()).toEqual(['ferrari', 'hamilton', 'hulkenberg', 'rb'])
+  })
+  it('nie myli Racing Bulls z Red Bullem i pomija niejednoznaczne nazwiska', () => {
+    expect(findMentions('Racing Bulls and Smith', drivers, teams).map((x) => x.id)).toEqual(['rb'])
+    expect(findMentions('Red Bull Racing upgrade for Verstappen', drivers, teams).map((x) => x.id).sort()).toEqual(['max_verstappen', 'red_bull'])
+  })
+  it('nie łapie fragmentów słów', () => {
+    expect(findMentions('Audience records broken', drivers, teams)).toEqual([])
+  })
+})
+
+describe('timeAgo', () => {
+  const now = new Date('2026-12-06T18:00:00Z').getTime()
+  it('po polsku', () => {
+    expect(timeAgo('2026-12-06T17:59:40Z', now)).toBe('przed chwilą')
+    expect(timeAgo('2026-12-06T17:35:00Z', now)).toBe('25 min temu')
+    expect(timeAgo('2026-12-06T15:00:00Z', now)).toBe('3 godz. temu')
+  })
+})

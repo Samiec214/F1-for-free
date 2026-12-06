@@ -4,11 +4,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
-  # Najnowsze wydanie F1DB: w weekendy wyścigowe (pt–pn, UTC) co 20 minut, w tygodniu co 6 godzin.
+  # Najnowsze wydanie F1DB i newsy: w weekendy wyścigowe (pt–pn, UTC) co 20 minut, w tygodniu co 2 godziny.
   # Repozytorium jest publiczne, więc minuty GitHub Actions są darmowe; jedna publikacja trwa ok. 1 minuty.
   schedule:
     - cron: '7,27,47 * * * 5,6,0,1'
-    - cron: '17 */6 * * 2,3,4'
+    - cron: '17 */2 * * 2,3,4'
 
 permissions:
   contents: read
@@ -31,6 +31,9 @@ jobs:
       - run: npm ci
       - name: Dane z F1DB (1950–dziś) jako pliki statyczne
         run: python3 scripts/build_data.py
+      - name: Newsy z kanałów RSS wydawców
+        run: python3 scripts/build_news.py
+        continue-on-error: true
       - run: npm run build
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

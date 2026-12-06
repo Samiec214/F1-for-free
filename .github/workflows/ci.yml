@@ -24,5 +24,7 @@ jobs:
         run: npm test
       - name: Dane z F1DB (sprawdzenie skryptu)
         run: python3 scripts/build_data.py
+      - name: Newsy (parser RSS na plikach testowych)
+        run: python3 scripts/build_news.py --fixtures tests/fixtures/feeds
       - name: Build
         run: npm run build
