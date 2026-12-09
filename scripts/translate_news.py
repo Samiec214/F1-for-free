@@ -1,8 +1,13 @@
 #!/usr/bin/env python3
 """
-Tłumaczy tytuły i zajawki newsów (public/data/news.json) na polski – za darmo i offline.
+Tłumaczy tytuły i zajawki newsów (public/data/news.json) na polski – za darmo.
 
-Silnik: otwarty model quickmt en→pl (licencja CC BY 4.0, CTranslate2 + SentencePiece), uruchamiany
+Silnik główny: model językowy Gemma 4 w Cloudflare Workers AI (darmowy limit 10 000 „neuronów” dziennie, z dużym
+zapasem). Tłumaczy całe nagłówki naraz, z kontekstem F1 i słowniczkiem, więc brzmi jak polski serwis sportowy,
+a nie słowo w słowo. Potrzebuje sekretów CLOUDFLARE_ACCOUNT_ID i CLOUDFLARE_AI_TOKEN (albo CLOUDFLARE_API_TOKEN
+z uprawnieniem „Workers AI”). Gdy ich nie ma albo limit się skończy, działa zapas poniżej.
+
+Zapas: otwarty model quickmt en→pl (licencja CC BY 4.0, CTranslate2 + SentencePiece), uruchamiany
 w GitHub Actions bez płatnych API. W testach FLORES-200 wypada lepiej niż NLLB-200 1.3B i dużo lepiej
 niż Argos. Tłumaczymy tylko to, co nowe albo zmienione (build_news.py przenosi gotowe tłumaczenia).
 Słownik F1 poprawia typowe potknięcia modelu. Gdy coś zawiedzie, zostaje oryginał po angielsku.
@@ -23,6 +28,23 @@ from build_news import OUT, UA, source_key  # noqa: E402
 MT = 'quickmt-en-pl-v12'  # zmiana wersji = ponowne tłumaczenie po poprawkach słownika
 MT_REPO = 'https://huggingface.co/quickmt/quickmt-en-pl/resolve/main/'
 MT_FILES = ['config.json', 'model.bin', 'source_vocabulary.json', 'target_vocabulary.json', 'src.spm.model', 'tgt.spm.model']
+AI_MODEL = '@cf/google/gemma-4-26b-a4b-it'
+AI = 'cf-gemma-4-v1'  # zmiana wersji = ponowne tłumaczenie wszystkiego po poprawkach polecenia
+AI_BATCH = 10
+AI_PROMPT = """Jesteś redaktorem polskiego serwisu o Formule 1. Przetłumacz na polski tytuły i zajawki newsów z angielskich
+serwisów. Pisz naturalnym, zwięzłym językiem polskiego dziennikarstwa sportowego, a nie słowo w słowo: idiomy i żargon
+oddawaj sensem (np. „bid to overturn” = „próba zmiany”, „dig at” = „przytyk”, „maiden” = „pierwszy”, „storms to victory”
+= „pewnie wygrywa”). Nie dodawaj ani nie pomijaj informacji.
+Terminy F1: stewards = sędziowie; grid = pole startowe; pole (position) = pole position; pit lane / pits = aleja serwisowa;
+pit stop = pit stop; constructors' championship / standings = klasyfikacja konstruktorów; drivers' championship =
+klasyfikacja kierowców; Driver of the Day = Kierowca Dnia; rookie = debiutant; team-mate = kolega z zespołu;
+podium = podium; DNF / retire = nie ukończyć / wycofać się z wyścigu; marshal = porządkowy; sprint = sprint;
+practice = trening; qualifying = kwalifikacje; Power Rankings, Beyond The Grid, F1 Academy, Spotlight – bez tłumaczenia.
+Nazwisk, nazw zespołów, torów i Grand Prix nie tłumacz (Abu Dhabi, Miami, Yas Marina), ale odmieniaj je po polsku
+(McLarena, Red Bulla, Verstappena). Zachowaj płeć osób (np. Ella Hakkinen to kobieta, Mika Hakkinen – mężczyzna).
+Zajawki bywają ucięte i kończą się „…” – wtedy przetłumacz to, co jest, i też zakończ „…”.
+Odpowiedz WYŁĄCZNIE tablicą JSON w tej samej kolejności: [{"id": 0, "title": "...", "excerpt": "..."}, ...].
+Pusta zajawka zostaje pusta."""
 MT_DIR = os.environ.get('NEWS_MT_DIR', os.path.expanduser('~/.cache/pitwall/quickmt-en-pl'))
 SENT_RE = re.compile(r'(?<=[.!?…])\s+(?=["“‘\'A-Z0-9])')
 
@@ -266,6 +288,74 @@ class QuickMT:
         return [{'title': t, 'excerpt': e} if t else None for t, e in zip(titles, excerpts)]
 
 
+class WorkersAI:
+    """Etap główny: model językowy w Cloudflare Workers AI, po 10 newsów w jednym zapytaniu."""
+
+    engine = AI
+
+    def __init__(self):
+        self.account = os.environ.get('CLOUDFLARE_ACCOUNT_ID', '').strip()
+        self.token = (os.environ.get('CLOUDFLARE_AI_TOKEN') or os.environ.get('CLOUDFLARE_API_TOKEN') or '').strip()
+        if not (self.account and self.token):
+            raise RuntimeError('brak CLOUDFLARE_ACCOUNT_ID / CLOUDFLARE_AI_TOKEN')
+
+    def ask(self, items):
+        payload = [{'id': n, 'title': i['title'], 'excerpt': i.get('excerpt', '')} for n, i in enumerate(items)]
+        body = json.dumps({
+            'messages': [{'role': 'system', 'content': AI_PROMPT},
+                         {'role': 'user', 'content': json.dumps(payload, ensure_ascii=False)}],
+            'temperature': 0.2,
+            'max_tokens': 4096,
+        }).encode()
+        url = f'https://api.cloudflare.com/client/v4/accounts/{self.account}/ai/run/{AI_MODEL}'
+        req = urllib.request.Request(url, data=body, method='POST', headers={
+            'Authorization': f'Bearer {self.token}', 'Content-Type': 'application/json', 'User-Agent': UA})
+        with urllib.request.urlopen(req, timeout=180) as r:
+            return answer_text(json.load(r))
+
+    def translate(self, items):
+        out = parse_ai(self.ask(items), items)
+        return [{'title': polish(t), 'excerpt': polish(e)} if t else None for t, e in out]
+
+
+def answer_text(data):
+    """Tekst odpowiedzi z Workers AI (nowsze modele: format OpenAI, starsze: result.response)."""
+    res = data.get('result', data) if isinstance(data, dict) else {}
+    if isinstance(res.get('response'), str):
+        return res['response']
+    if isinstance(res.get('response'), (list, dict)):
+        return json.dumps(res['response'], ensure_ascii=False)
+    choices = res.get('choices') or []
+    return (choices[0].get('message') or {}).get('content') or '' if choices else ''
+
+
+def parse_ai(text, items):
+    """Zamienia odpowiedź modelu na pary (tytuł, zajawka); to, co podejrzane, odrzuca (None → zapas)."""
+    text = re.sub(r'^\s*```(?:json)?|```\s*$', '', text or '').strip()
+    start, end = text.find('['), text.rfind(']')
+    try:
+        rows = json.loads(text[start:end + 1]) if start >= 0 else []
+    except ValueError:
+        rows = []
+    by_id = {r.get('id'): r for r in rows if isinstance(r, dict)}
+    out = []
+    for n, item in enumerate(items):
+        r = by_id.get(n) or {}
+        t, e = str(r.get('title') or '').strip(), str(r.get('excerpt') or '').strip()
+        src_e = item.get('excerpt', '').strip()
+        ok = (t and len(t) < 3 * len(item['title']) + 40 and not re.search(r'[\u0400-\u04ff\u4e00-\u9fff]', t + e)
+              and (bool(e) == bool(src_e)) and len(e) < 3 * len(src_e) + 40)
+        out.append((t, e) if ok else (None, None))
+    return out
+
+
+def polish(s):
+    """Polskie cudzysłowy i porządek w odstępach."""
+    s = re.sub(r'\s+', ' ', s or '').strip()
+    s = re.sub(r'["“]([^"”„]+)["”]', r'„\1”', s)
+    return s.replace('...', '…')
+
+
 def tidy(s):
     s = re.sub(r'\s+([,.;:!?…])', r'\1', s or '')
     s = re.sub(r'\s+', ' ', s).strip().strip('"')
@@ -277,8 +367,25 @@ def done_by(item, engines):
     return bool(pl and pl.get('src') == source_key(item) and pl.get('engine') in engines)
 
 
+def run_ai(items, ai):
+    todo = [i for i in items if not done_by(i, (AI,))]
+    done = 0
+    for start in range(0, len(todo), AI_BATCH):
+        chunk = todo[start:start + AI_BATCH]
+        try:
+            res = ai.translate(chunk)
+        except Exception as e:  # limit dzienny, sieć itp. – reszta zostaje dla zapasu albo na następny raz
+            print('Workers AI: przerwano –', type(e).__name__, e)
+            break
+        for item, pl in zip(chunk, res):
+            if pl:
+                item['pl'] = {**pl, 'src': source_key(item), 'engine': AI}
+                done += 1
+    return done
+
+
 def run_mt(items, mt):
-    todo = [i for i in items if not done_by(i, (MT,))]
+    todo = [i for i in items if not done_by(i, (AI, MT))]
     for start in range(0, len(todo), 16):
         chunk = todo[start:start + 16]
         for item, pl in zip(chunk, mt.translate(chunk)):
@@ -297,12 +404,19 @@ def main():
     items = data['items']
     t0 = time.monotonic()
     try:
-        n = run_mt(items, QuickMT())
-        print(f'quickmt: {n} przetłumaczonych w {time.monotonic() - t0:.0f} s')
+        n = run_ai(items, WorkersAI())
+        print(f'Workers AI ({AI_MODEL}): {n} przetłumaczonych w {time.monotonic() - t0:.0f} s')
     except Exception as e:
-        print('quickmt niedostępny:', type(e).__name__, e)
+        print('Workers AI niedostępne:', type(e).__name__, e)
+    if any(not done_by(i, (AI, MT)) for i in items):
+        t0 = time.monotonic()
+        try:
+            n = run_mt(items, QuickMT())
+            print(f'quickmt (zapas): {n} przetłumaczonych w {time.monotonic() - t0:.0f} s')
+        except Exception as e:
+            print('quickmt niedostępny:', type(e).__name__, e)
     for i in items:  # stare lub nieaktualne przekłady (np. z Argos) – lepiej pokazać oryginał
-        if not done_by(i, (MT,)):
+        if not done_by(i, (AI, MT)):
             i.pop('pl', None)
     with open(a.path, 'w', encoding='utf-8') as f:
         json.dump(data, f, ensure_ascii=False, separators=(',', ':'))
@@ -314,7 +428,7 @@ def main():
         for i in items:
             print(f"\nEN: {i['title']}\n    {i.get('excerpt', '')}")
             pl = i.get('pl') or {}
-            print(f"PL: {pl.get('title')}\n    {pl.get('excerpt')}")
+            print(f"PL [{pl.get('engine')}]: {pl.get('title')}\n    {pl.get('excerpt')}")
 
 
 if __name__ == '__main__':
