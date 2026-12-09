@@ -1,4 +1,4 @@
-name: Publikacja na GitHub Pages
+name: Publikacja (GitHub Pages + Cloudflare)
 
 on:
   push:
@@ -22,6 +22,9 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      # Klucz do Cloudflare (sekret repozytorium). Dopóki go nie ma, publikacja na Cloudflare jest po prostu pomijana.
+      CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -48,6 +51,17 @@ jobs:
           python3 scripts/translate_news.py
         continue-on-error: true
       - run: npm run build
+      # Ta sama, gotowa wersja (z danymi i newsami) trafia też na darmowy Cloudflare Worker (ustawienia w wrangler.jsonc).
+      # Budujemy tutaj, a nie w Cloudflare, bo dane z F1DB i tłumaczenia newsów powstają tylko w tym workflow
+      # i odświeżają się według harmonogramu powyżej.
+      - name: Publikacja na Cloudflare
+        if: env.CF_TOKEN != ''
+        continue-on-error: true
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: deploy
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

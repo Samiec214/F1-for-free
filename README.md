@@ -43,6 +43,21 @@ npm run build    # wersja produkcyjna w katalogu dist/
 
 `dist/` to statyczne pliki – można je wrzucić na GitHub Pages, Netlify itp. (aplikacja używa adresów z `#`, więc działa z dowolnego katalogu).
 
+### Cloudflare (darmowy Worker ze statycznymi plikami)
+
+Ten sam workflow `.github/workflows/deploy.yml` po zbudowaniu strony wysyła ją też do Cloudflare jako Worker
+`f1-for-free` (ustawienia w `wrangler.jsonc`), pod adres `https://f1-for-free.<subdomena-konta>.workers.dev`.
+Strona jest budowana w GitHub Actions, a nie przez Cloudflare, bo tylko tam powstają dane z F1DB i polskie newsy.
+Jednorazowo trzeba:
+
+1. W Cloudflare: **Workers & Pages → f1-for-free → Settings → Build** – odłączyć repozytorium (**Disconnect**),
+   inaczej Cloudflare po każdej zmianie sam publikowałby stronę bez danych.
+2. W Cloudflare: **My Profile → API Tokens → Create Token** → szablon **Edit Cloudflare Workers**.
+3. W GitHub: **Settings → Secrets and variables → Actions** – dodać sekrety `CLOUDFLARE_API_TOKEN` (token z punktu 2)
+   i `CLOUDFLARE_ACCOUNT_ID` (Account ID z panelu Cloudflare).
+
+Bez tych sekretów krok Cloudflare jest pomijany, a GitHub Pages działa jak dotąd.
+
 ### GitHub Pages
 
 Workflow `.github/workflows/deploy.yml` buduje i publikuje aplikację po każdym pushu do `main`.
