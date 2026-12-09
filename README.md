@@ -43,17 +43,16 @@ npm run build    # wersja produkcyjna w katalogu dist/
 
 `dist/` to statyczne pliki – można je wrzucić na GitHub Pages, Netlify itp. (aplikacja używa adresów z `#`, więc działa z dowolnego katalogu).
 
-### Cloudflare Pages
+### Cloudflare (darmowy Worker ze statycznymi plikami)
 
-Ten sam workflow `.github/workflows/deploy.yml` po zbudowaniu strony wysyła ją też na darmowe Cloudflare Pages
-(projekt `pitwall-f1`; inną nazwę można podać w zmiennej repozytorium `CLOUDFLARE_PROJECT_NAME`). Adres strony Cloudflare pokazuje na stronie projektu – jeśli `pitwall-f1.pages.dev` był zajęty, dostaje dopisek, np. `pitwall-f1-abc.pages.dev`. Strona jest budowana w GitHub Actions, a nie przez Cloudflare, bo tylko tam powstają dane
-z F1DB i polskie newsy. Jednorazowo trzeba:
+Ten sam workflow `.github/workflows/deploy.yml` po zbudowaniu strony wysyła ją też do Cloudflare jako Worker
+`f1-for-free` (ustawienia w `wrangler.jsonc`), pod adres `https://f1-for-free.<subdomena-konta>.workers.dev`.
+Strona jest budowana w GitHub Actions, a nie przez Cloudflare, bo tylko tam powstają dane z F1DB i polskie newsy.
+Jednorazowo trzeba:
 
-1. W Cloudflare: **Workers & Pages → pitwall-f1 → Settings → Build → Branch control** – wyłączyć
-   **automatic production branch deployments**, a gałąź podglądu ustawić na **None** (inaczej Cloudflare
-   sam zbudowałby stronę bez danych).
-2. W Cloudflare: **My Profile → API Tokens → Create Token → Custom token**, uprawnienie
-   **Account → Cloudflare Pages → Edit**.
+1. W Cloudflare: **Workers & Pages → f1-for-free → Settings → Build** – odłączyć repozytorium (**Disconnect**),
+   inaczej Cloudflare po każdej zmianie sam publikowałby stronę bez danych.
+2. W Cloudflare: **My Profile → API Tokens → Create Token** → szablon **Edit Cloudflare Workers**.
 3. W GitHub: **Settings → Secrets and variables → Actions** – dodać sekrety `CLOUDFLARE_API_TOKEN` (token z punktu 2)
    i `CLOUDFLARE_ACCOUNT_ID` (Account ID z panelu Cloudflare).
 
