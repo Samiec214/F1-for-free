@@ -43,10 +43,10 @@ npm run build    # wersja produkcyjna w katalogu dist/
 
 `dist/` to statyczne pliki – można je wrzucić na GitHub Pages, Netlify itp. (aplikacja używa adresów z `#`, więc działa z dowolnego katalogu).
 
-### Cloudflare Pages (https://pitwall-f1.pages.dev)
+### Cloudflare Pages
 
 Ten sam workflow `.github/workflows/deploy.yml` po zbudowaniu strony wysyła ją też na darmowe Cloudflare Pages
-(projekt `pitwall-f1`). Strona jest budowana w GitHub Actions, a nie przez Cloudflare, bo tylko tam powstają dane
+(projekt `pitwall-f1`; inną nazwę można podać w zmiennej repozytorium `CLOUDFLARE_PROJECT_NAME`). Adres strony Cloudflare pokazuje na stronie projektu – jeśli `pitwall-f1.pages.dev` był zajęty, dostaje dopisek, np. `pitwall-f1-abc.pages.dev`. Strona jest budowana w GitHub Actions, a nie przez Cloudflare, bo tylko tam powstają dane
 z F1DB i polskie newsy. Jednorazowo trzeba:
 
 1. W Cloudflare: **Workers & Pages → pitwall-f1 → Settings → Build → Branch control** – wyłączyć

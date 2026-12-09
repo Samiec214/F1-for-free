@@ -51,7 +51,7 @@ jobs:
           python3 scripts/translate_news.py
         continue-on-error: true
       - run: npm run build
-      # Ta sama, gotowa wersja (z danymi i newsami) trafia też na darmowe Cloudflare Pages: https://pitwall-f1.pages.dev
+      # Ta sama, gotowa wersja (z danymi i newsami) trafia też na darmowe Cloudflare Pages (projekt pitwall-f1).
       # Budujemy tutaj, a nie w Cloudflare, bo dane z F1DB i tłumaczenia newsów powstają w tym workflow,
       # a odświeżanie co 20 minut przekroczyłoby darmowy limit 500 budowań miesięcznie w Cloudflare.
       - name: Publikacja na Cloudflare Pages
@@ -61,7 +61,7 @@ jobs:
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy dist --project-name=pitwall-f1 --branch=main --commit-dirty=true
+          command: pages deploy dist --project-name=${{ vars.CLOUDFLARE_PROJECT_NAME || 'pitwall-f1' }} --branch=main --commit-dirty=true
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
