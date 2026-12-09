@@ -43,6 +43,22 @@ npm run build    # wersja produkcyjna w katalogu dist/
 
 `dist/` to statyczne pliki – można je wrzucić na GitHub Pages, Netlify itp. (aplikacja używa adresów z `#`, więc działa z dowolnego katalogu).
 
+### Cloudflare Pages (https://pitwall-f1.pages.dev)
+
+Ten sam workflow `.github/workflows/deploy.yml` po zbudowaniu strony wysyła ją też na darmowe Cloudflare Pages
+(projekt `pitwall-f1`). Strona jest budowana w GitHub Actions, a nie przez Cloudflare, bo tylko tam powstają dane
+z F1DB i polskie newsy. Jednorazowo trzeba:
+
+1. W Cloudflare: **Workers & Pages → pitwall-f1 → Settings → Build → Branch control** – wyłączyć
+   **automatic production branch deployments**, a gałąź podglądu ustawić na **None** (inaczej Cloudflare
+   sam zbudowałby stronę bez danych).
+2. W Cloudflare: **My Profile → API Tokens → Create Token → Custom token**, uprawnienie
+   **Account → Cloudflare Pages → Edit**.
+3. W GitHub: **Settings → Secrets and variables → Actions** – dodać sekrety `CLOUDFLARE_API_TOKEN` (token z punktu 2)
+   i `CLOUDFLARE_ACCOUNT_ID` (Account ID z panelu Cloudflare).
+
+Bez tych sekretów krok Cloudflare jest pomijany, a GitHub Pages działa jak dotąd.
+
 ### GitHub Pages
 
 Workflow `.github/workflows/deploy.yml` buduje i publikuje aplikację po każdym pushu do `main`.

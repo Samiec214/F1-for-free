@@ -1,4 +1,4 @@
-name: Publikacja na GitHub Pages
+name: Publikacja (GitHub Pages + Cloudflare Pages)
 
 on:
   push:
@@ -22,6 +22,9 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      # Klucz do Cloudflare (sekret repozytorium). Dopóki go nie ma, publikacja na Cloudflare jest po prostu pomijana.
+      CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -48,6 +51,17 @@ jobs:
           python3 scripts/translate_news.py
         continue-on-error: true
       - run: npm run build
+      # Ta sama, gotowa wersja (z danymi i newsami) trafia też na darmowe Cloudflare Pages: https://pitwall-f1.pages.dev
+      # Budujemy tutaj, a nie w Cloudflare, bo dane z F1DB i tłumaczenia newsów powstają w tym workflow,
+      # a odświeżanie co 20 minut przekroczyłoby darmowy limit 500 budowań miesięcznie w Cloudflare.
+      - name: Publikacja na Cloudflare Pages
+        if: env.CF_TOKEN != ''
+        continue-on-error: true
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy dist --project-name=pitwall-f1 --branch=main --commit-dirty=true
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
