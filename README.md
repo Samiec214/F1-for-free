@@ -46,7 +46,7 @@ npm run build    # wersja produkcyjna w katalogu dist/
 ### Cloudflare (darmowy Worker ze statycznymi plikami)
 
 Ten sam workflow `.github/workflows/deploy.yml` po zbudowaniu strony wysyła ją też do Cloudflare jako Worker
-`pitwall-f1` (ustawienia w `wrangler.jsonc`), pod adres https://pitwall-f1.samiec214.workers.dev.
+`app` (ustawienia w `wrangler.jsonc`), pod adres `https://app.<subdomena-konta>.workers.dev`.
 Strona jest budowana w GitHub Actions, a nie przez Cloudflare, bo tylko tam powstają dane z F1DB i polskie newsy.
 Jednorazowo trzeba:
 

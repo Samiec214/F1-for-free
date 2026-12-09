@@ -2,7 +2,7 @@
 // Nazwa musi być taka sama jak nazwa Workera w panelu Cloudflare; od niej zależy adres
 // https://<nazwa>.<twoja-subdomena>.workers.dev
 {
-  "name": "pitwall-f1",
+  "name": "app",
   "compatibility_date": "2026-12-09",
   "assets": {
     "directory": "./dist"
