@@ -46,11 +46,11 @@ npm run build    # wersja produkcyjna w katalogu dist/
 ### Cloudflare (darmowy Worker ze statycznymi plikami)
 
 Ten sam workflow `.github/workflows/deploy.yml` po zbudowaniu strony wysyła ją też do Cloudflare jako Worker
-`f1-for-free` (ustawienia w `wrangler.jsonc`), pod adres `https://f1-for-free.<subdomena-konta>.workers.dev`.
+`pitwall-f1` (ustawienia w `wrangler.jsonc`), pod adres https://pitwall-f1.samiec214.workers.dev.
 Strona jest budowana w GitHub Actions, a nie przez Cloudflare, bo tylko tam powstają dane z F1DB i polskie newsy.
 Jednorazowo trzeba:
 
-1. W Cloudflare: **Workers & Pages → f1-for-free → Settings → Build** – odłączyć repozytorium (**Disconnect**),
+1. W Cloudflare: **Workers & Pages → (Worker połączony z repozytorium) → Settings → Build** – odłączyć repozytorium (**Disconnect**),
    inaczej Cloudflare po każdej zmianie sam publikowałby stronę bez danych.
 2. W Cloudflare: **My Profile → API Tokens → Create Token** → szablon **Edit Cloudflare Workers**.
 3. W GitHub: **Settings → Secrets and variables → Actions** – dodać sekrety `CLOUDFLARE_API_TOKEN` (token z punktu 2)
