@@ -33,8 +33,15 @@ FEEDS = [
     {'id': 'bbc', 'name': 'BBC Sport', 'url': 'https://feeds.bbci.co.uk/sport/formula1/rss.xml'},
 ]
 
-KEEP_DAYS = 14
-MAX_ITEMS = 240
+KEEP_DAYS = 7
+MAX_ITEMS = 60  # tylko najważniejsze: ten sam temat z kilku serwisów łączymy w jeden news (patrz stories())
+STORY_HOURS = 48
+# Galerie, przeglądy linków, sprzedaż biletów i inne mało ważne wpisy pomijamy.
+MINOR_RE = re.compile(r"^(pictures|gallery|in pictures|social media|spotlight|quiz)\b|\b(presale|tickets?|f1® the show|"
+                      r"best images|best photos|wallpapers?|merch\w*|giveaway)\b", re.I)
+STOP = set('the a an and or of to in on at for with from by as is are was be has have his her their its after before over '
+           'into about vs v f1 formula one 1 grand prix gp new says say said will could would can why how what who '
+           'season race'.split())
 EXCERPT = 240
 
 # Kategorie po słowach kluczowych (tytuł + zajawka). Kolejność = priorytet przy wyborze głównej.
@@ -147,7 +154,7 @@ def parse_feed(xml_bytes, feed):
         encoded = text(it, '{http://purl.org/rss/1.0/modules/content/}encoded')
         date = parse_date(text(it, 'pubDate', f'{atom}published', f'{atom}updated', '{http://purl.org/dc/elements/1.1/}date'))
         blob = f'{title} {clean(desc)}'
-        if SKIP_RE.search(title):
+        if SKIP_RE.search(title) or MINOR_RE.search(title):
             continue
         # ogólne kanały (np. RaceFans) mają też inne serie – zostawiamy tylko F1
         if feed['id'] == 'racefans' and not F1_RE.search(blob) and not any(r.search(blob) for _, _, r in CAT_RE[:3]):
@@ -198,7 +205,49 @@ def merge(fresh, previous, now):
     cutoff = now - timedelta(days=KEEP_DAYS)
     out = [i for i in out if parse_date(i['date']) and parse_date(i['date']) >= cutoff and parse_date(i['date']) <= now + timedelta(hours=1)]
     out.sort(key=lambda i: i['date'], reverse=True)
-    return out[:MAX_ITEMS]
+    out = [i for i in out if not MINOR_RE.search(i['title'])]
+    return stories(out)[:MAX_ITEMS]
+
+
+def words(t):
+    """Znaczące słowa tytułu, przycięte do 5 liter (start/starting, penalty/penalties)."""
+    return {w[:5] for w in re.findall(r"[a-z]+", t.lower().replace("'s", '')) if len(w) > 2 and w not in STOP}
+
+
+def same_story(a, b):
+    wa, wb = words(a['title']), words(b['title'])
+    shared = len(wa & wb)
+    return shared >= 3 and shared >= 0.5 * min(len(wa), len(wb))
+
+
+def stories(items):
+    """Ten sam temat z kilku serwisów (np. 5 tekstów o karze dla Norrisa) → jeden news z dopiskiem o innych źródłach.
+    Zostaje najpełniejszy wpis (ze zdjęciem i dłuższą zajawką), reszta trafi do „also”."""
+    groups = []
+    for it in items:  # od najnowszych
+        d = parse_date(it['date'])
+        for g in groups:
+            if abs((parse_date(g[0]['date']) - d).total_seconds()) <= STORY_HOURS * 3600 and any(same_story(it, x) for x in g):
+                g.append(it)
+                break
+        else:
+            groups.append([it])
+    out = []
+    for g in groups:
+        best = max(g, key=lambda i: (bool(i.get('image')), len(i.get('excerpt') or ''), i['date']))
+        main = {k: v for k, v in best.items() if k != 'also'}
+        main['date'] = max(i['date'] for i in g)
+        also, seen = [], {main['url']}
+        for i in g:
+            for a in [i] + list(i.get('also') or []):
+                if a['url'] not in seen and a['source'] not in {x['source'] for x in also} | {main['source']}:
+                    seen.add(a['url'])
+                    also.append({'source': a['source'], 'sourceName': a['sourceName'], 'url': a['url']})
+        if also:
+            main['also'] = also[:4]
+        out.append(main)
+    out.sort(key=lambda i: i['date'], reverse=True)
+    return out
 
 
 def main(argv):

@@ -115,7 +115,7 @@ export default function News() {
       )}
       <p className="muted small center news-credits">
         Nagłówki i krótkie zajawki z kanałów RSS: {data.sources.map((s) => s.name).join(', ')}. Prawa do treści należą do
-        wydawców. Polskie wersje to automatyczne tłumaczenie (otwarty model quickmt, CC BY 4.0), oryginał zawsze pod linkiem.
+        wydawców. Polskie wersje to automatyczne tłumaczenie z korektą (model Gemma 4 w Cloudflare Workers AI), oryginał zawsze pod linkiem. Ten sam temat z kilku serwisów pokazujemy raz.
       </p>
     </>
   )
@@ -164,6 +164,19 @@ function NewsCard({
       <a className="news-read" href={n.url} target="_blank" rel="noopener noreferrer">
         Czytaj całość: {n.sourceName} (EN) ↗
       </a>
+      {!!n.also?.length && (
+        <p className="news-also small muted">
+          Piszą też:{' '}
+          {n.also.map((a, i) => (
+            <span key={a.url}>
+              {i > 0 && ', '}
+              <a href={a.url} target="_blank" rel="noopener noreferrer">
+                {a.sourceName}
+              </a>
+            </span>
+          ))}
+        </p>
+      )}
       {!!n.mentions.length && (
         <div className="news-mentions">
           {n.mentions.map((m) =>
