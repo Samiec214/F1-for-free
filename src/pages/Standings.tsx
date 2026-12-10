@@ -32,7 +32,7 @@ export default function Standings() {
 
   return (
     <>
-      <PageHeader kicker={`Sezon ${season}`} title="Klasyfikacje">
+      <PageHeader kicker={`Sezon ${season}`} title="Klasyfikacje" banner="klasyfikacje">
         {drivers.data && <p className="muted">Po rundzie {drivers.data.round}</p>}
         {!!drivers.data?.provisional?.length && (
           <p className="notice small">

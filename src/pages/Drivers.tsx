@@ -37,7 +37,7 @@ export default function Drivers() {
   // Grupujemy po zespołach, żeby siatka wyglądała jak skład stawki.
   return (
     <>
-      <PageHeader kicker={`Sezon ${season}`} title="Kierowcy">
+      <PageHeader kicker={`Sezon ${season}`} title="Kierowcy" banner="kierowcy">
         {data.length > 0 && (
           <p className="muted">{countN(data.length, 'kierowca', 'kierowców', 'kierowców')} · kliknij, aby zobaczyć profil i statystyki kariery</p>
         )}

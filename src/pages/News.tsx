@@ -61,7 +61,7 @@ export default function News() {
 
   return (
     <>
-      <PageHeader kicker="Z padoku" title="Newsy F1">
+      <PageHeader kicker="Z padoku" title="Newsy F1" banner="newsy">
         <p className="muted">
           Najświeższe wiadomości z czołowych redakcji F1: transfery i kontrakty, zmiany w zespołach, decyzje FIA. Nagłówki
           i zajawki po polsku, pełne artykuły u źródła. Aktualizacja: {timeAgo(data.updated, now)}.

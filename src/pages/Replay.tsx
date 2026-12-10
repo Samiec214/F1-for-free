@@ -37,7 +37,7 @@ export function ReplayPicker() {
 
   return (
     <>
-      <PageHeader kicker="Odtwarzanie okrążenie po okrążeniu" title="Symulacja wyścigu na żywo">
+      <PageHeader kicker="Odtwarzanie okrążenie po okrążeniu" title="Symulacja wyścigu na żywo" banner="symulacja">
         <p className="muted">
           Wybierz wyścig, a odtworzymy jego przebieg z oficjalnych czasów okrążeń: pozycje, odstępy, pit stopy i
           najważniejsze momenty. Dane dostępne od sezonu 1996 (pit stopy od 2011).

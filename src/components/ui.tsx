@@ -6,6 +6,7 @@ import { countryFlag, nationalityFlag } from '../lib/flags'
 import { nationalityPl } from '../lib/pl'
 import { commonsFilePage, teamLogo, teamShort } from '../lib/logos'
 import { teamColor } from '../lib/teams'
+import { media, type BannerName } from '../lib/media'
 
 export function Loader({ label = 'Ładowanie danych…', progress }: { label?: string; progress?: number }) {
   return (
@@ -190,12 +191,30 @@ export function Tabs<T extends string>({
   )
 }
 
-export function PageHeader({ kicker, title, children }: { kicker?: ReactNode; title: ReactNode; children?: ReactNode }) {
+export function PageHeader({
+  kicker,
+  title,
+  children,
+  banner,
+}: {
+  kicker?: ReactNode
+  title: ReactNode
+  children?: ReactNode
+  /** grafika w tle nagłówka (public/media/bg-<nazwa>.webp) */
+  banner?: BannerName
+}) {
   return (
-    <header className="page-header">
-      {kicker && <div className="kicker">{kicker}</div>}
-      <h1>{title}</h1>
-      {children}
+    <header className={`page-header${banner ? ' banner' : ''}`}>
+      {banner && (
+        <div className="banner-media" aria-hidden="true">
+          <img src={media(`bg-${banner}.webp`)} alt="" decoding="async" />
+        </div>
+      )}
+      <div className="banner-content">
+        {kicker && <div className="kicker">{kicker}</div>}
+        <h1>{title}</h1>
+        {children}
+      </div>
     </header>
   )
 }
