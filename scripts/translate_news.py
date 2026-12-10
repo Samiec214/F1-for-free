@@ -30,7 +30,8 @@ MT_REPO = 'https://huggingface.co/quickmt/quickmt-en-pl/resolve/main/'
 MT_FILES = ['config.json', 'model.bin', 'source_vocabulary.json', 'target_vocabulary.json', 'src.spm.model', 'tgt.spm.model']
 AI_MODEL = '@cf/google/gemma-4-26b-a4b-it'
 AI = 'cf-gemma-4-v1'  # zmiana wersji = ponowne tłumaczenie wszystkiego po poprawkach polecenia
-AI_BATCH = 10
+AI_BATCH = 5
+AI_BUDGET = 15 * 60  # sekund na jedno uruchomienie; resztę dokończy następna publikacja
 AI_PROMPT = """Jesteś redaktorem polskiego serwisu o Formule 1. Przetłumacz na polski tytuły i zajawki newsów z angielskich
 serwisów. Pisz naturalnym, zwięzłym językiem polskiego dziennikarstwa sportowego, a nie słowo w słowo: idiomy i żargon
 oddawaj sensem (np. „bid to overturn” = „próba zmiany”, „dig at” = „przytyk”, „maiden” = „pierwszy”, „storms to victory”
@@ -305,16 +306,25 @@ class WorkersAI:
             'messages': [{'role': 'system', 'content': AI_PROMPT},
                          {'role': 'user', 'content': json.dumps(payload, ensure_ascii=False)}],
             'temperature': 0.2,
-            'max_tokens': 4096,
+            'max_completion_tokens': 6000,
+            # Gemma 4 potrafi „myśleć” przed odpowiedzią: to zjada limit słów i czas, a tu jest zbędne
+            'chat_template_kwargs': {'enable_thinking': False},
         }).encode()
         url = f'https://api.cloudflare.com/client/v4/accounts/{self.account}/ai/run/{AI_MODEL}'
         req = urllib.request.Request(url, data=body, method='POST', headers={
             'Authorization': f'Bearer {self.token}', 'Content-Type': 'application/json', 'User-Agent': UA})
         with urllib.request.urlopen(req, timeout=180) as r:
-            return answer_text(json.load(r))
+            data = json.load(r)
+        text = answer_text(data)
+        res = data.get('result', {}) if isinstance(data, dict) else {}
+        choice = (res.get('choices') or [{}])[0] if isinstance(res, dict) else {}
+        self.last = f"finish={choice.get('finish_reason')} usage={res.get('usage')} tekst={text[:300]!r}"
+        return text
 
     def translate(self, items):
         out = parse_ai(self.ask(items), items)
+        if sum(1 for t, _ in out if t) < len(items):
+            print(f'Workers AI: odrzucone {sum(1 for t, _ in out if not t)}/{len(items)} –', self.last)
         return [{'title': polish(t), 'excerpt': polish(e)} if t else None for t, e in out]
 
 
@@ -337,10 +347,13 @@ def parse_ai(text, items):
         rows = json.loads(text[start:end + 1]) if start >= 0 else []
     except ValueError:
         rows = []
-    by_id = {r.get('id'): r for r in rows if isinstance(r, dict)}
+    if isinstance(rows, dict):  # czasem model owija tablicę w obiekt
+        rows = next((v for v in rows.values() if isinstance(v, list)), [])
+    rows = [r for r in rows if isinstance(r, dict)]
+    by_id = {str(r.get('id')).strip(): r for r in rows}
     out = []
     for n, item in enumerate(items):
-        r = by_id.get(n) or {}
+        r = by_id.get(str(n)) or (rows[n] if len(rows) == len(items) else {})
         t, e = str(r.get('title') or '').strip(), str(r.get('excerpt') or '').strip()
         src_e = item.get('excerpt', '').strip()
         ok = (t and len(t) < 3 * len(item['title']) + 40 and not re.search(r'[\u0400-\u04ff\u4e00-\u9fff]', t + e)
@@ -369,8 +382,11 @@ def done_by(item, engines):
 
 def run_ai(items, ai):
     todo = [i for i in items if not done_by(i, (AI,))]
-    done = 0
+    done, t0 = 0, time.monotonic()
     for start in range(0, len(todo), AI_BATCH):
+        if time.monotonic() - t0 > AI_BUDGET:
+            print(f'Workers AI: limit czasu, zostało {len(todo) - start} na następny raz')
+            break
         chunk = todo[start:start + AI_BATCH]
         try:
             res = ai.translate(chunk)
