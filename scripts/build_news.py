@@ -34,7 +34,7 @@ FEEDS = [
 ]
 
 KEEP_DAYS = 7
-MAX_ITEMS = 60  # tylko najważniejsze: ten sam temat z kilku serwisów łączymy w jeden news (patrz stories())
+MAX_ITEMS = 100  # na stronie widać z tego tylko ważne (ocena „imp” z translate_news.py); tylko najważniejsze: ten sam temat z kilku serwisów łączymy w jeden news (patrz stories())
 STORY_HOURS = 48
 # Galerie, przeglądy linków, sprzedaż biletów i inne mało ważne wpisy pomijamy.
 MINOR_RE = re.compile(r"^(pictures|gallery|in pictures|social media|spotlight|quiz)\b|\b(presale|tickets?|f1® the show|"

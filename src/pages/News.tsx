@@ -115,7 +115,7 @@ export default function News() {
       )}
       <p className="muted small center news-credits">
         Nagłówki i krótkie zajawki z kanałów RSS: {data.sources.map((s) => s.name).join(', ')}. Prawa do treści należą do
-        wydawców. Polskie wersje to automatyczne tłumaczenie z korektą (model Gemma 4 w Cloudflare Workers AI), oryginał zawsze pod linkiem. Ten sam temat z kilku serwisów pokazujemy raz.
+        wydawców. Polskie wersje to automatyczne tłumaczenie z korektą (model Gemma 4 w Cloudflare Workers AI), oryginał zawsze pod linkiem. Ten sam temat z kilku serwisów pokazujemy raz, a drobne wiadomości pomijamy.
       </p>
     </>
   )
