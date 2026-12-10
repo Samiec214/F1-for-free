@@ -12,6 +12,8 @@ export interface NewsItem {
   pl?: { title: string; excerpt: string }
   /** miniatura dołączona przez wydawcę do wpisu RSS (pokazujemy z podpisem źródła i linkiem do artykułu) */
   image?: string | null
+  /** ten sam temat w innych serwisach (łączymy je w jeden news) */
+  also?: { source: string; sourceName: string; url: string }[]
 }
 export interface NewsFeed {
   updated: string
