@@ -29,7 +29,7 @@ MT = 'quickmt-en-pl-v12'  # zmiana wersji = ponowne tłumaczenie po poprawkach s
 MT_REPO = 'https://huggingface.co/quickmt/quickmt-en-pl/resolve/main/'
 MT_FILES = ['config.json', 'model.bin', 'source_vocabulary.json', 'target_vocabulary.json', 'src.spm.model', 'tgt.spm.model']
 AI_MODEL = '@cf/google/gemma-4-26b-a4b-it'
-AI = 'cf-gemma-4-v2'  # zmiana wersji = ponowne tłumaczenie wszystkiego po poprawkach polecenia
+AI = 'cf-gemma-4-v3'  # zmiana wersji = ponowne tłumaczenie wszystkiego po poprawkach polecenia
 AI_BATCH = 5
 AI_BUDGET = 15 * 60  # sekund na jedno uruchomienie; resztę dokończy następna publikacja
 AI_PROMPT = """Jesteś redaktorem polskiego serwisu o Formule 1. Przetłumacz na polski tytuły i zajawki newsów z angielskich
@@ -50,6 +50,13 @@ Nazwisk, nazw zespołów, torów i Grand Prix nie tłumacz – zawsze „Abu Dha
 (McLarena, Red Bulla, Verstappena). Zachowaj płeć osób (np. Ella Hakkinen to kobieta, Mika Hakkinen – mężczyzna).
 Zajawki bywają ucięte i kończą się „…” – wtedy przetłumacz to, co jest, i też zakończ „…”.
 W tekście używaj wyłącznie polskich cudzysłowów „…”, nigdy prostych "…" (psują JSON).
+Odpowiedz WYŁĄCZNIE tablicą JSON w tej samej kolejności: [{"id": 0, "title": "...", "excerpt": "..."}, ...].
+Pusta zajawka zostaje pusta."""
+AI_FIX_PROMPT = """Jesteś korektorem polskiego serwisu o Formule 1. Dostajesz angielskie oryginały newsów i ich polskie
+tłumaczenia. Popraw w tłumaczeniach błędy: literówki, złą odmianę nazwisk i nazw (np. „Miki Häkkinena”, „Leclerca”,
+„Antonellego”), błędy gramatyczne i składniowe, kalki z angielskiego i zdania, które brzmią nienaturalnie po polsku.
+Sprawdź, czy sens zgadza się z oryginałem; jeśli nie – popraw. Nie dopisuj niczego, czego nie ma w oryginale, nie skracaj
+i nie zmieniaj tego, co jest dobre. Zawsze „Abu Dhabi”. Używaj tylko polskich cudzysłowów „…”, nigdy prostych "…".
 Odpowiedz WYŁĄCZNIE tablicą JSON w tej samej kolejności: [{"id": 0, "title": "...", "excerpt": "..."}, ...].
 Pusta zajawka zostaje pusta."""
 MT_DIR = os.environ.get('NEWS_MT_DIR', os.path.expanduser('~/.cache/pitwall/quickmt-en-pl'))
@@ -306,10 +313,13 @@ class WorkersAI:
         if not (self.account and self.token):
             raise RuntimeError('brak CLOUDFLARE_ACCOUNT_ID / CLOUDFLARE_AI_TOKEN')
 
-    def ask(self, items):
+    def ask(self, items, prompt=AI_PROMPT, drafts=None):
         payload = [{'id': n, 'title': i['title'], 'excerpt': i.get('excerpt', '')} for n, i in enumerate(items)]
+        if drafts is not None:  # korekta: oryginał obok gotowego tłumaczenia
+            payload = [{'id': n, 'en': {'title': i['title'], 'excerpt': i.get('excerpt', '')},
+                        'pl': {'title': d['title'], 'excerpt': d['excerpt']}} for n, (i, d) in enumerate(zip(items, drafts))]
         body = json.dumps({
-            'messages': [{'role': 'system', 'content': AI_PROMPT},
+            'messages': [{'role': 'system', 'content': prompt},
                          {'role': 'user', 'content': json.dumps(payload, ensure_ascii=False)}],
             'temperature': 0.2,
             'max_completion_tokens': 6000,
@@ -331,7 +341,25 @@ class WorkersAI:
         out = parse_ai(self.ask(items), items)
         if sum(1 for t, _ in out if t) < len(items):
             print(f'Workers AI: odrzucone {sum(1 for t, _ in out if not t)}/{len(items)} –', self.last)
-        return [{'title': polish(t), 'excerpt': polish(e)} if t else None for t, e in out]
+        drafts = [{'title': polish(t), 'excerpt': polish(e)} if t else None for t, e in out]
+        return self.proofread(items, drafts)
+
+    def proofread(self, items, drafts):
+        """Etap 2: korekta językowa każdego nowego tłumaczenia; gdy się nie uda, zostaje wersja z etapu 1."""
+        idx = [n for n, d in enumerate(drafts) if d]
+        if not idx:
+            return drafts
+        try:
+            fixed = parse_ai(self.ask([items[n] for n in idx], AI_FIX_PROMPT, [drafts[n] for n in idx]),
+                             [items[n] for n in idx])
+        except Exception as e:
+            print('Workers AI: korekta pominięta –', type(e).__name__, e)
+            return drafts
+        out = list(drafts)
+        for n, (t, e) in zip(idx, fixed):
+            if t:
+                out[n] = {'title': polish(t), 'excerpt': polish(e)}
+        return out
 
 
 def answer_text(data):
