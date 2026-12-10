@@ -29,21 +29,27 @@ MT = 'quickmt-en-pl-v12'  # zmiana wersji = ponowne tłumaczenie po poprawkach s
 MT_REPO = 'https://huggingface.co/quickmt/quickmt-en-pl/resolve/main/'
 MT_FILES = ['config.json', 'model.bin', 'source_vocabulary.json', 'target_vocabulary.json', 'src.spm.model', 'tgt.spm.model']
 AI_MODEL = '@cf/google/gemma-4-26b-a4b-it'
-AI = 'cf-gemma-4-v1'  # zmiana wersji = ponowne tłumaczenie wszystkiego po poprawkach polecenia
+AI = 'cf-gemma-4-v2'  # zmiana wersji = ponowne tłumaczenie wszystkiego po poprawkach polecenia
 AI_BATCH = 5
 AI_BUDGET = 15 * 60  # sekund na jedno uruchomienie; resztę dokończy następna publikacja
 AI_PROMPT = """Jesteś redaktorem polskiego serwisu o Formule 1. Przetłumacz na polski tytuły i zajawki newsów z angielskich
 serwisów. Pisz naturalnym, zwięzłym językiem polskiego dziennikarstwa sportowego, a nie słowo w słowo: idiomy i żargon
 oddawaj sensem (np. „bid to overturn” = „próba zmiany”, „dig at” = „przytyk”, „maiden” = „pierwszy”, „storms to victory”
-= „pewnie wygrywa”). Nie dodawaj ani nie pomijaj informacji.
+= „pewnie wygrywa”, „charging to victory” = „wygrywając po ataku”). Nie dodawaj ani nie pomijaj informacji,
+nie dopisuj komentarzy ani kontekstu, którego nie ma w oryginale. Pisz poprawną polszczyzną, bez literówek.
+Tytuł ma brzmieć jak tytuł polskiego portalu (krótko, bez kalk z angielskiego szyku).
 Terminy F1: stewards = sędziowie; grid = pole startowe; pole (position) = pole position; pit lane / pits = aleja serwisowa;
 pit stop = pit stop; constructors' championship / standings = klasyfikacja konstruktorów; drivers' championship =
 klasyfikacja kierowców; Driver of the Day = Kierowca Dnia; rookie = debiutant; team-mate = kolega z zespołu;
 podium = podium; DNF / retire = nie ukończyć / wycofać się z wyścigu; marshal = porządkowy; sprint = sprint;
-practice = trening; qualifying = kwalifikacje; Power Rankings, Beyond The Grid, F1 Academy, Spotlight – bez tłumaczenia.
-Nazwisk, nazw zespołów, torów i Grand Prix nie tłumacz (Abu Dhabi, Miami, Yas Marina), ale odmieniaj je po polsku
+practice = trening; qualifying = kwalifikacje; post-season test = testy posezonowe; pre-season testing = testy
+przedsezonowe; reserve driver = kierowca rezerwowy; junior programme = program juniorski; race engineer = inżynier
+wyścigowy; team principal = szef zespołu; power unit = jednostka napędowa; right of review = wniosek o ponowne
+rozpatrzenie; Power Rankings, Beyond The Grid, F1 Academy, Spotlight – bez tłumaczenia.
+Nazwisk, nazw zespołów, torów i Grand Prix nie tłumacz – zawsze „Abu Dhabi” (nigdy „Abu Zabi”), Miami, Yas Marina, ale odmieniaj je po polsku
 (McLarena, Red Bulla, Verstappena). Zachowaj płeć osób (np. Ella Hakkinen to kobieta, Mika Hakkinen – mężczyzna).
 Zajawki bywają ucięte i kończą się „…” – wtedy przetłumacz to, co jest, i też zakończ „…”.
+W tekście używaj wyłącznie polskich cudzysłowów „…”, nigdy prostych "…" (psują JSON).
 Odpowiedz WYŁĄCZNIE tablicą JSON w tej samej kolejności: [{"id": 0, "title": "...", "excerpt": "..."}, ...].
 Pusta zajawka zostaje pusta."""
 MT_DIR = os.environ.get('NEWS_MT_DIR', os.path.expanduser('~/.cache/pitwall/quickmt-en-pl'))
@@ -345,8 +351,9 @@ def parse_ai(text, items):
     start, end = text.find('['), text.rfind(']')
     try:
         rows = json.loads(text[start:end + 1]) if start >= 0 else []
-    except ValueError:
-        rows = []
+    except ValueError:  # np. prosty cudzysłów w środku tekstu – wyciągamy pola wprost
+        rows = [{'id': m.group(1), 'title': m.group(2), 'excerpt': m.group(3)} for m in re.finditer(
+            r'"id"\s*:\s*"?(\d+)"?\s*,\s*"title"\s*:\s*"(.*?)"\s*,\s*"excerpt"\s*:\s*"(.*?)"\s*}', text, re.S)]
     if isinstance(rows, dict):  # czasem model owija tablicę w obiekt
         rows = next((v for v in rows.values() if isinstance(v, list)), [])
     rows = [r for r in rows if isinstance(r, dict)]
@@ -366,6 +373,8 @@ def polish(s):
     """Polskie cudzysłowy i porządek w odstępach."""
     s = re.sub(r'\s+', ' ', s or '').strip()
     s = re.sub(r'["“]([^"”„]+)["”]', r'„\1”', s)
+    s = re.sub(r'\bAbu Zabi\b', 'Abu Dhabi', s)
+    s = re.sub(r'\bpowystępow(\w+)', r'posezonow\1', s)
     return s.replace('...', '…')
 
 
@@ -394,6 +403,11 @@ def run_ai(items, ai):
             print('Workers AI: przerwano –', type(e).__name__, e)
             break
         for item, pl in zip(chunk, res):
+            if not pl and len(chunk) > 1:  # nieudana paczka: ten news jeszcze raz, osobno
+                try:
+                    pl = ai.translate([item])[0]
+                except Exception as e:
+                    print('Workers AI: pojedynczy news –', type(e).__name__, e)
             if pl:
                 item['pl'] = {**pl, 'src': source_key(item), 'engine': AI}
                 done += 1
