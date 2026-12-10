@@ -29,7 +29,7 @@ MT = 'quickmt-en-pl-v12'  # zmiana wersji = ponowne tłumaczenie po poprawkach s
 MT_REPO = 'https://huggingface.co/quickmt/quickmt-en-pl/resolve/main/'
 MT_FILES = ['config.json', 'model.bin', 'source_vocabulary.json', 'target_vocabulary.json', 'src.spm.model', 'tgt.spm.model']
 AI_MODEL = '@cf/google/gemma-4-26b-a4b-it'
-AI = 'cf-gemma-4-v3'  # zmiana wersji = ponowne tłumaczenie wszystkiego po poprawkach polecenia
+AI = 'cf-gemma-4-v4'  # zmiana wersji = ponowne tłumaczenie wszystkiego po poprawkach polecenia
 AI_BATCH = 5
 AI_BUDGET = 15 * 60  # sekund na jedno uruchomienie; resztę dokończy następna publikacja
 AI_PROMPT = """Jesteś redaktorem polskiego serwisu o Formule 1. Przetłumacz na polski tytuły i zajawki newsów z angielskich
@@ -50,7 +50,13 @@ Nazwisk, nazw zespołów, torów i Grand Prix nie tłumacz – zawsze „Abu Dha
 (McLarena, Red Bulla, Verstappena). Zachowaj płeć osób (np. Ella Hakkinen to kobieta, Mika Hakkinen – mężczyzna).
 Zajawki bywają ucięte i kończą się „…” – wtedy przetłumacz to, co jest, i też zakończ „…”.
 W tekście używaj wyłącznie polskich cudzysłowów „…”, nigdy prostych "…" (psują JSON).
-Odpowiedz WYŁĄCZNIE tablicą JSON w tej samej kolejności: [{"id": 0, "title": "...", "excerpt": "..."}, ...].
+Oceń też, jak ważny jest news dla kibica F1 – pole "imp" od 1 do 5, surowo:
+5 = przełomowe (mistrzostwo, transfer czołowego kierowcy, zmiana szefa zespołu, duża kara lub decyzja FIA, wypadek,
+nowy zespół lub producent, wielka zmiana przepisów); 4 = ważne i konkretne (wynik wyścigu lub kwalifikacji, potwierdzony
+kontrakt, oficjalny kalendarz lub zmiana przepisów, istotna kara, odwołanie, poważna awaria); 3 = zwykłe (zapowiedzi,
+analizy, wywiady z ciekawą informacją); 2 = mało ważne (opinie, plotki bez konkretów, cytaty, ciekawostki, statystyki);
+1 = zbędne (galerie, quizy, podcasty, reklamy, bilety, gadżety, rankingi redakcji, „zwycięzcy i przegrani”).
+Odpowiedz WYŁĄCZNIE tablicą JSON w tej samej kolejności: [{"id": 0, "title": "...", "excerpt": "...", "imp": 3}, ...].
 Pusta zajawka zostaje pusta."""
 AI_FIX_PROMPT = """Jesteś korektorem polskiego serwisu o Formule 1. Dostajesz angielskie oryginały newsów i ich polskie
 tłumaczenia. Popraw w tłumaczeniach błędy: literówki, złą odmianę nazwisk i nazw (np. „Miki Häkkinena”, „Leclerca”,
@@ -338,10 +344,11 @@ class WorkersAI:
         return text
 
     def translate(self, items):
-        out = parse_ai(self.ask(items), items)
+        text = self.ask(items)
+        out, imp = parse_ai(text, items), parse_imp(text, len(items))
         if sum(1 for t, _ in out if t) < len(items):
             print(f'Workers AI: odrzucone {sum(1 for t, _ in out if not t)}/{len(items)} –', self.last)
-        drafts = [{'title': polish(t), 'excerpt': polish(e)} if t else None for t, e in out]
+        drafts = [{'title': polish(t), 'excerpt': polish(e), 'imp': i} if t else None for (t, e), i in zip(out, imp)]
         return self.proofread(items, drafts)
 
     def proofread(self, items, drafts):
@@ -358,7 +365,7 @@ class WorkersAI:
         out = list(drafts)
         for n, (t, e) in zip(idx, fixed):
             if t:
-                out[n] = {'title': polish(t), 'excerpt': polish(e)}
+                out[n] = {'title': polish(t), 'excerpt': polish(e), 'imp': drafts[n].get('imp')}
         return out
 
 
@@ -395,6 +402,13 @@ def parse_ai(text, items):
               and (bool(e) == bool(src_e)) and len(e) < 3 * len(src_e) + 40)
         out.append((t, e) if ok else (None, None))
     return out
+
+
+def parse_imp(text, count):
+    """Ocena ważności 1–5 dla każdego newsa (None, gdy model jej nie podał)."""
+    found = {int(m.group(1)): int(m.group(2)) for m in re.finditer(
+        r'"id"\s*:\s*"?(\d+)"?[^{}]*?"imp"\s*:\s*"?([1-5])', text or '', re.S)}
+    return [found.get(n) for n in range(count)]
 
 
 def polish(s):

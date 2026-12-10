@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { shown } from '../src/api/news'
+import { important, shown } from '../src/api/news'
 import { findMentions, timeAgo } from '../src/lib/news'
 
 const d = (driverId: string, givenName: string, familyName: string) => ({ driverId, givenName, familyName })
@@ -41,5 +41,16 @@ describe('shown – polska wersja newsa', () => {
   })
   it('bez tłumaczenia zostaje oryginał', () => {
     expect(shown(base)).toEqual({ title: base.title, excerpt: base.excerpt, translated: false })
+  })
+})
+
+describe('important', () => {
+  const base = { id: 'x', title: 'T', url: 'u', source: 'f1', sourceName: 'F1', date: '2026-12-10T00:00:00Z', excerpt: '', tags: [] }
+  it('pokazuje tylko newsy z oceną co najmniej 4 albo bez oceny', () => {
+    expect(important({ ...base, pl: { title: 'a', excerpt: '', imp: 5 } })).toBe(true)
+    expect(important({ ...base, pl: { title: 'a', excerpt: '', imp: 4 } })).toBe(true)
+    expect(important({ ...base, pl: { title: 'a', excerpt: '', imp: 2 } })).toBe(false)
+    expect(important({ ...base, pl: { title: 'a', excerpt: '' } })).toBe(true)
+    expect(important(base)).toBe(true)
   })
 })
