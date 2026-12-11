@@ -1,4 +1,4 @@
-import { useState, type PointerEvent as RPointerEvent } from 'react'
+import type { PointerEvent as RPointerEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { getConstructorStandings, getDriverStandings, getLastRace, getSchedule } from '../api/f1'
 import type { Race } from '../api/types'
@@ -10,7 +10,6 @@ import { countN, raceNamePl } from '../lib/pl'
 import { NewsTeaser } from '../components/NewsTeaser'
 import { HeroBackdrop } from '../components/Backdrop'
 import { CountUp, StartLights } from '../components/Motion'
-import { getArticlePhoto, getCommonsFile, getCredit } from '../api/photos'
 import { circuitInfo } from '../data/circuits'
 import { findCircuit } from '../lib/circuits'
 
@@ -53,37 +52,6 @@ function Countdown({ target }: { target: Date }) {
         </div>
       ))}
     </div>
-  )
-}
-
-const wiki = (title: string) => `https://en.wikipedia.org/wiki/${encodeURIComponent(title.replace(/ /g, '_'))}`
-
-/** Zdjęcie toru z Wikipedii (wybrane ręcznie albo z artykułów) w szklanej ramce, z podpisem autora i licencji. */
-function CircuitPhoto({ race }: { race: Race }) {
-  const { data } = useAsync(async () => {
-    const chosen = circuitInfo(race.Circuit.circuitId)?.photo
-    if (chosen) {
-      const f = await getCommonsFile(chosen).catch(() => null)
-      if (f) return f
-    }
-    const series = race.url?.replace(/\/wiki\/\d{4}_/, '/wiki/')
-    const photo = await getArticlePhoto([race.url, series, race.Circuit.url, wiki(race.Circuit.Location.locality)]).catch(() => null)
-    if (!photo?.file || !photo.src) return null
-    const credit = await getCredit(photo.file).catch(() => ({}) as Awaited<ReturnType<typeof getCredit>>)
-    return { src: photo.src, file: photo.file, ...credit }
-  }, [race.season, race.round])
-  const [loaded, setLoaded] = useState(false)
-  if (!data) return null
-  return (
-    <figure className={`hero-circuit v-a${loaded ? ' in' : ''}`}>
-      <img key={data.src} src={data.src} alt={race.Circuit.circuitName} decoding="async" onLoad={() => setLoaded(true)} />
-      <figcaption>
-        <a href={`https://commons.wikimedia.org/wiki/File:${encodeURIComponent(data.file)}`} target="_blank" rel="noopener noreferrer">
-          Fot. {data.artist ?? 'Wikimedia Commons'}
-          {data.license ? `, ${data.license}` : ''}
-        </a>
-      </figcaption>
-    </figure>
   )
 }
 
@@ -130,10 +98,9 @@ export default function Home() {
 
   return (
     <div className="home">
-      <section className="hero has-photo hero-v-a" onPointerMove={tilt} onPointerLeave={untilt}>
+      <section className="hero has-photo" onPointerMove={tilt} onPointerLeave={untilt}>
         <HeroBackdrop />
         <div className="hero-bg" />
-        {next && <CircuitPhoto race={next} />}
         {next && <HeroTrack race={next} />}
         <StartLights />
         {next ? (
