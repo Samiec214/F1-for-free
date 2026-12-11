@@ -528,3 +528,67 @@ table.results { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
   .hero-poster, .banner-media img { animation: none !important; }
   .hero-track-line, .hero-track-glow { stroke-dashoffset: 0; }
 }
+
+/* zdjęcie toru w szklanej ramce */
+.hero-circuit { margin: 0; overflow: hidden; border-radius: 18px; border: 1px solid rgba(255, 255, 255, 0.16); background: rgba(14, 14, 20, 0.4); backdrop-filter: blur(14px) saturate(140%); box-shadow: 0 24px 60px -20px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.12); opacity: 0; transform: translateY(10px) scale(0.98); transition: opacity 0.9s, transform 0.9s cubic-bezier(0.2, 0.7, 0.2, 1); }
+.hero-circuit.in { opacity: 1; transform: none; }
+.hero-circuit img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.hero-circuit figcaption { position: absolute; left: 0; right: 0; bottom: 0; padding: 18px 12px 7px; font-size: 0.64rem; color: rgba(255, 255, 255, 0.7); background: linear-gradient(0deg, rgba(0, 0, 0, 0.75), transparent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hero-circuit figcaption a:hover { color: #fff; }
+/* A: okno po prawej, pod zarysem toru */
+.hero-circuit.v-a { position: absolute; right: 3.5%; top: 50%; width: min(34%, 420px); aspect-ratio: 4 / 3; margin-top: calc(min(34%, 420px) * -0.3); padding: 8px; }
+.hero-circuit.v-a.in { transform: rotate(-2deg); }
+.hero-circuit.v-a img { border-radius: 12px; filter: brightness(0.72) saturate(1.05); }
+.hero-circuit.v-a figcaption { left: 8px; right: 8px; bottom: 8px; border-radius: 0 0 12px 12px; }
+.hero-v-a .hero-track { z-index: 1; height: 60%; right: 8%; filter: drop-shadow(0 4px 14px rgba(0, 0, 0, 0.7)); }
+@media (max-width: 860px) {
+  .hero-circuit.v-a { position: relative; right: auto; top: auto; width: 100%; margin: 0 0 18px; aspect-ratio: 16 / 9; }
+  .hero-circuit.v-a.in { transform: none; }
+  .hero-v-a { display: flex; flex-direction: column; }
+}
+
+/* interakcja: poświata za kursorem na kartach */
+.card, .race-card, .news-tile, .driver-card { position: relative; }
+.card::before, .race-card::before, .news-tile::before, .driver-card::before { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity 0.3s; background: radial-gradient(420px circle at var(--sx, 50%) var(--sy, 50%), rgba(255, 70, 50, 0.1), transparent 60%); z-index: 0; }
+.card:hover::before, .race-card:hover::before, .news-tile:hover::before, .driver-card:hover::before { opacity: 1; }
+.card > *, .news-tile > * { position: relative; }
+.news-tile:hover, .driver-card:hover { transform: translateY(-3px); border-color: #3a3d49; }
+
+/* interakcja: głębia w nagłówku i bolid okrążający tor */
+.hero { --mx: 0; --my: 0; }
+.hero-media { transform: translate3d(calc(var(--mx) * -14px), calc(var(--my) * -10px), 0) scale(1.06); transition: transform 0.6s cubic-bezier(0.2, 0.7, 0.2, 1); }
+.hero-track { translate: calc(var(--mx) * 12px) calc(var(--my) * 8px); transition: translate 0.6s cubic-bezier(0.2, 0.7, 0.2, 1); }
+.hero-circuit.v-a { translate: calc(var(--mx) * 6px) calc(var(--my) * 4px); }
+.hero-track-car .car-dot { fill: #fff; }
+.hero-track-car .car-glow { fill: rgba(255, 40, 20, 0.55); filter: blur(8px); }
+.hero-track-car { opacity: 0; animation: fadein 0.6s 2.6s forwards; }
+@keyframes fadein { to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .hero-track-car { display: none; }
+  .hero-media, .hero-track { transform: none !important; translate: none !important; }
+}
+@media (max-width: 860px) {
+  .hero-track { opacity: 0.22; }
+}
+
+/* interakcja: paski punktów rosną od zera */
+.bar-fill { transform-origin: left center; animation: grow 1.1s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes grow { from { transform: scaleX(0); } }
+
+/* interakcja: światła startowe – sprawdź refleks */
+.start-lights { position: absolute; z-index: 3; top: 18px; right: 22px; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; padding: 8px 10px; border-radius: 14px; border: 1px solid rgba(255, 255, 255, 0.1); background: rgba(8, 8, 11, 0.55); backdrop-filter: blur(10px); cursor: pointer; color: #fff; transition: border-color 0.2s, transform 0.2s; }
+.start-lights:hover { border-color: rgba(225, 6, 0, 0.6); transform: translateY(-1px); }
+.start-lights .gantry { display: flex; gap: 6px; }
+.start-lights .pod { display: grid; gap: 4px; padding: 4px; border-radius: 6px; background: #050506; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06); }
+.start-lights .pod i { width: 11px; height: 11px; border-radius: 50%; background: #2a0505; transition: background 0.08s, box-shadow 0.08s; }
+.start-lights .pod.on i { background: #ff1a10; box-shadow: 0 0 10px #ff1a10, 0 0 22px rgba(255, 26, 16, 0.6); }
+.start-lights .sl-label { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #d7d9de; display: flex; flex-direction: column; align-items: flex-end; line-height: 1.25; }
+.start-lights .sl-label em { font-style: normal; font-weight: 600; color: var(--gold); letter-spacing: 0.04em; }
+.start-lights.out { border-color: #2bd576; box-shadow: 0 0 0 3px rgba(43, 213, 118, 0.25); }
+.start-lights.out .sl-label { color: #2bd576; }
+.start-lights.jump .sl-label { color: var(--accent-2); }
+.start-lights.done .sl-label { color: #fff; }
+@media (max-width: 860px) {
+  .start-lights { position: relative; top: auto; right: auto; align-self: flex-start; align-items: flex-start; margin: 0 0 16px; flex-direction: row; align-items: center; gap: 10px; }
+  .start-lights .sl-label { align-items: flex-start; }
+}

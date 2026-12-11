@@ -7,6 +7,7 @@ import { useAsync } from '../hooks/useAsync'
 import { useCurrentSeason } from '../season'
 import { pointsProgression } from '../lib/progression'
 import { teamColor } from '../lib/teams'
+import { CountUp } from '../components/Motion'
 
 type Tab = 'kierowcy' | 'konstruktorzy'
 
@@ -106,7 +107,7 @@ export default function Standings() {
                       <td className="num">{d.wins}</td>
                       <td className="num hide-sm muted">{leaderPts - Number(d.points) > 0 ? `−${leaderPts - Number(d.points)}` : '–'}</td>
                       <td className="num">
-                        <b>{d.points}</b>
+                        <b><CountUp value={d.points} /></b>
                       </td>
                     </tr>
                   ))}
@@ -149,7 +150,7 @@ export default function Standings() {
                     <td className="num">{c.wins}</td>
                     <td className="num hide-sm muted">{cLeader - Number(c.points) > 0 ? `−${cLeader - Number(c.points)}` : '–'}</td>
                     <td className="num">
-                      <b>{c.points}</b>
+                      <b><CountUp value={c.points} /></b>
                     </td>
                   </tr>
                 ))}

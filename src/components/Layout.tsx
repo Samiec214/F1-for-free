@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { getSeasons } from '../api/f1'
 import { useSeason } from '../season'
+import { useCardSpotlight } from '../hooks/useCardSpotlight'
 
 export default function Layout() {
   const season = useSeason()
@@ -9,6 +10,7 @@ export default function Layout() {
   const [open, setOpen] = useState(false)
   const navigate = useNavigate()
   const location = useLocation()
+  useCardSpotlight()
 
   useEffect(() => {
     getSeasons().then(setSeasons).catch(() => setSeasons([]))
