@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import type { PointerEvent as RPointerEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { getConstructorStandings, getDriverStandings, getLastRace, getSchedule } from '../api/f1'
 import type { Race } from '../api/types'
@@ -8,7 +8,8 @@ import { fmtSession, raceDate, raceSessions, statusPl, weekendRange } from '../l
 import { teamColor } from '../lib/teams'
 import { countN, raceNamePl } from '../lib/pl'
 import { NewsTeaser } from '../components/NewsTeaser'
-import { getArticlePhoto, getCommonsFile, getCredit } from '../api/photos'
+import { HeroBackdrop } from '../components/Backdrop'
+import { CountUp, StartLights } from '../components/Motion'
 import { circuitInfo } from '../data/circuits'
 import { findCircuit } from '../lib/circuits'
 
@@ -54,46 +55,16 @@ function Countdown({ target }: { target: Date }) {
   )
 }
 
-const wiki = (title: string) => `https://en.wikipedia.org/wiki/${encodeURIComponent(title.replace(/ /g, '_'))}`
-
-/** Tło nagłówka: wolne zdjęcie z Wikipedii (Grand Prix, tor albo miasto) z podpisem autora i licencji. */
-function HeroPhoto({ race }: { race: Race }) {
-  const { data } = useAsync(async () => {
-    // najpierw zdjęcie wybrane ręcznie dla toru, a gdy toru nie ma na liście – z artykułów Wikipedii
-    const chosen = circuitInfo(race.Circuit.circuitId)?.photo
-    if (chosen) {
-      const f = await getCommonsFile(chosen).catch(() => null)
-      if (f) return f
-    }
-    const series = race.url?.replace(/\/wiki\/\d{4}_/, '/wiki/')
-    const photo = await getArticlePhoto([race.url, series, race.Circuit.url, wiki(race.Circuit.Location.locality)]).catch(() => null)
-    if (!photo?.file || !photo.src) return null
-    const credit = await getCredit(photo.file).catch(() => ({}) as Awaited<ReturnType<typeof getCredit>>)
-    return { src: photo.src, file: photo.file, ...credit }
-  }, [race.season, race.round])
-  const [loaded, setLoaded] = useState(false)
-  if (!data) return null
-  return (
-    <>
-      <img
-        key={data.src}
-        className={`hero-photo${loaded ? ' in' : ''}`}
-        src={data.src}
-        alt=""
-        decoding="async"
-        onLoad={() => setLoaded(true)}
-      />
-      <a
-        className="hero-credit"
-        href={`https://commons.wikimedia.org/wiki/File:${encodeURIComponent(data.file)}`}
-        target="_blank"
-        rel="noopener noreferrer"
-      >
-        Fot. {data.artist ?? 'Wikimedia Commons'}
-        {data.license ? `, ${data.license}` : ''} · Wikimedia Commons
-      </a>
-    </>
-  )
+/** Lekki efekt głębi: tło i zarys toru przesuwają się za kursorem (tylko mysz). */
+function tilt(e: RPointerEvent<HTMLElement>) {
+  if (e.pointerType !== 'mouse') return
+  const r = e.currentTarget.getBoundingClientRect()
+  e.currentTarget.style.setProperty('--mx', (((e.clientX - r.left) / r.width) * 2 - 1).toFixed(3))
+  e.currentTarget.style.setProperty('--my', (((e.clientY - r.top) / r.height) * 2 - 1).toFixed(3))
+}
+function untilt(e: RPointerEvent<HTMLElement>) {
+  e.currentTarget.style.setProperty('--mx', '0')
+  e.currentTarget.style.setProperty('--my', '0')
 }
 
 /** Zarys toru (mapy z projektu f1-circuits, MIT). */
@@ -102,8 +73,14 @@ function HeroTrack({ race }: { race: Race }) {
   if (!g) return null
   return (
     <svg className="hero-track" viewBox={`-40 -40 ${g.shape.w + 80} ${g.shape.h + 80}`} aria-hidden="true">
-      <path d={g.d} className="hero-track-glow" />
-      <path d={g.d} className="hero-track-line" />
+      <path d={g.d} pathLength={1} className="hero-track-glow" />
+      <path d={g.d} pathLength={1} className="hero-track-line" />
+      {/* „bolid” okrążający tor */}
+      <g className="hero-track-car">
+        <circle r="34" className="car-glow" />
+        <circle r="15" className="car-dot" />
+        <animateMotion dur="9s" begin="2.6s" repeatCount="indefinite" path={g.d} rotate="auto" />
+      </g>
     </svg>
   )
 }
@@ -121,10 +98,11 @@ export default function Home() {
 
   return (
     <div className="home">
-      <section className={`hero${next ? ' has-photo' : ''}`}>
-        {next && <HeroPhoto race={next} />}
+      <section className="hero has-photo" onPointerMove={tilt} onPointerLeave={untilt}>
+        <HeroBackdrop />
         <div className="hero-bg" />
         {next && <HeroTrack race={next} />}
+        <StartLights />
         {next ? (
           <div className="hero-content">
             <div className="kicker">
@@ -220,7 +198,7 @@ export default function Home() {
                 <div className="bar-wrap">
                   <div className="bar-fill" style={{ width: `${(Number(d.points) / maxPts) * 100}%` }} />
                 </div>
-                <b>{d.points}</b>
+                <b><CountUp value={d.points} /></b>
               </li>
             ))}
             {!drivers.length && <li className="muted">Brak klasyfikacji – sezon jeszcze się nie zaczął.</li>}
@@ -240,7 +218,7 @@ export default function Home() {
                 <div className="bar-wrap">
                   <div className="bar-fill" style={{ width: `${(Number(c.points) / maxCPts) * 100}%` }} />
                 </div>
-                <b>{c.points}</b>
+                <b><CountUp value={c.points} /></b>
               </li>
             ))}
           </ol>

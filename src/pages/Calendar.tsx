@@ -19,7 +19,7 @@ export default function Calendar() {
 
   return (
     <>
-      <PageHeader kicker={`Sezon ${season}`} title="Kalendarz">
+      <PageHeader kicker={`Sezon ${season}`} title="Kalendarz" banner="kalendarz">
         <p className="muted">
           {data.length > 0 && countN(data.length, 'runda', 'rundy', 'rund')}
           {sprints > 0 && ` · ${countN(sprints, 'weekend', 'weekendy', 'weekendów')} ze sprintem`}
