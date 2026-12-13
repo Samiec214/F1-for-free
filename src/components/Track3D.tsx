@@ -22,6 +22,7 @@ import {
   type Shot,
 } from '../lib/broadcast'
 import { loadPitLane, type LiveSetup } from '../lib/livepos'
+import { adaptPixelRatio } from '../lib/simclock'
 import { stateAt, type ReplayDriver, type ReplayModel } from '../lib/replay'
 import type { P3, Scene3DSource } from '../lib/scene3d'
 
@@ -226,7 +227,9 @@ export default function Track3D(props: Track3DProps) {
     const reduced = reducedMotion()
 
     const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' })
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
+    // rozdzielczość: do 2× ekranu; na słabym GPU (telefon) obniżana stopniowo – patrz adaptPixelRatio
+    let maxRatio = Math.min(window.devicePixelRatio || 1, 2)
+    renderer.setPixelRatio(maxRatio)
     renderer.outputColorSpace = THREE.SRGBColorSpace
     renderer.domElement.className = 'sim3d-canvas'
     host.prepend(renderer.domElement)
@@ -404,7 +407,7 @@ export default function Track3D(props: Track3DProps) {
       } else {
         const w = host!.clientWidth
         const h = host!.clientHeight
-        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
+        renderer.setPixelRatio(maxRatio)
         renderer.setSize(w, h, false)
         camera.aspect = w / Math.max(1, h)
       }
@@ -429,10 +432,17 @@ export default function Track3D(props: Track3DProps) {
     let frameNo = 0
     const proj = new THREE.Vector3()
     let lastWall = performance.now()
+    const perf = adaptPixelRatio()
+    const col = new THREE.Color()
     const frame = (wall: number) => {
       raf = requestAnimationFrame(frame)
       const dt = Math.min(0.1, (wall - lastWall) / 1000)
       lastWall = wall
+      const nextRatio = perf.push(dt, maxRatio)
+      if (nextRatio !== maxRatio && !recording.current) {
+        maxRatio = nextRatio
+        size()
+      }
       const now = wall / 1000
       const t = tRef.current ?? 0
       // prawdziwe pozycje dociągamy kawałkami z OpenF1 (co 10 s czasu wyścigu wystarczy)
@@ -468,7 +478,7 @@ export default function Track3D(props: Track3DProps) {
       const leader = state.find((c) => !c.out)
       if (leader) {
         const step = 0.12
-        const col = new THREE.Color(leader.d.color)
+        col.set(leader.d.color)
         let n = 0
         for (let k = 0; k < TRAIL_N; k++) {
           const p = posAt(leader.d, t - k * step, trailPts[k])

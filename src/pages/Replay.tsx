@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, lazy, memo, useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { getLaps, getPitStops, getRaceResults, getSchedule } from '../api/f1'
@@ -18,9 +18,10 @@ import { raceNamePl, raceShortPl } from '../lib/pl'
 import { neutralAt, neutralWindows } from '../lib/strategy'
 import { canRun3D, youtubeHighlightsUrl } from '../lib/broadcast'
 import { liveSource, mapSource, ovalSource } from '../lib/scene3d'
+import { UI_INTERVAL_MS, advanceClock } from '../lib/simclock'
 
 // three.js trafia do osobnego chunku – ładowany dopiero, gdy ktoś włączy widok 3D
-const Track3D = lazy(() => import('../components/Track3D'))
+const Track3D = memo(lazy(() => import('../components/Track3D')))
 const VIEW_KEY = 'pitwall:sim-view'
 
 function hasWebGL() {
@@ -367,7 +368,32 @@ function Track({ model, t, track }: { model: ReplayModel; t: number; track: Trac
   )
 }
 
-function Tower({ model, t }: { model: ReplayModel; t: number }) {
+/** Mapa 2D w czasie ciągłym: podczas odtwarzania przerysowuje się co klatkę tylko ona, nie cała strona. */
+function SmoothMap(props: {
+  model: ReplayModel
+  t: number
+  tRef: RefObject<number>
+  playing: boolean
+  setup: LiveSetup | null
+  track: TrackGeometry | null
+}) {
+  const { model, tRef, playing, setup, track } = props
+  const [ft, setFt] = useState(props.t)
+  useEffect(() => {
+    if (!playing) return
+    let raf = 0
+    const f = () => {
+      setFt(tRef.current)
+      raf = requestAnimationFrame(f)
+    }
+    raf = requestAnimationFrame(f)
+    return () => cancelAnimationFrame(raf)
+  }, [playing, tRef])
+  const t = playing ? ft : props.t
+  return setup ? <LiveTrack model={model} t={t} setup={setup} /> : <Track model={model} t={t} track={track} />
+}
+
+const Tower = memo(function Tower({ model, t }: { model: ReplayModel; t: number }) {
   const cars = stateAt(model, t)
   const order = new Map(cars.map((c, i) => [c.d.id, i]))
   return (
@@ -396,9 +422,9 @@ function Tower({ model, t }: { model: ReplayModel; t: number }) {
       })}
     </div>
   )
-}
+})
 
-function Feed({ model, t }: { model: ReplayModel; t: number }) {
+const Feed = memo(function Feed({ model, t }: { model: ReplayModel; t: number }) {
   const shown = model.events.filter((e) => e.t <= t).slice(-14).reverse()
   return (
     <ul className="feed">
@@ -411,9 +437,9 @@ function Feed({ model, t }: { model: ReplayModel; t: number }) {
       {!shown.length && <li className="muted">Światła gasną… komentarz pojawi się po starcie.</li>}
     </ul>
   )
-}
+})
 
-function PositionChart({ model, lap }: { model: ReplayModel; lap: number }) {
+const PositionChart = memo(function PositionChart({ model, lap }: { model: ReplayModel; lap: number }) {
   const rows = useMemo(() => {
     const out: Record<string, number>[] = []
     for (let n = 0; n <= model.totalLaps; n++) {
@@ -444,7 +470,7 @@ function PositionChart({ model, lap }: { model: ReplayModel; lap: number }) {
       </LineChart>
     </ResponsiveContainer>
   )
-}
+})
 
 export default function Replay() {
   const { season = '', round = '' } = useParams()
@@ -453,13 +479,16 @@ export default function Replay() {
   const model = data?.model ?? null
   const liveState = useLive(season, data?.race.date, model)
 
+  // t – migawka czasu dla Reacta (~10 Hz); tRef – czas ciągły, z którego co klatkę czytają mapa i 3D
   const [t, setT] = useState(0)
   const [playing, setPlaying] = useState(false)
   const [speed, setSpeed] = useState(30)
   const tRef = useRef(0)
-  useEffect(() => {
-    tRef.current = t
-  }, [t])
+  const seek = useCallback((v: number) => {
+    tRef.current = v
+    setT(v)
+  }, [])
+  const onPlay = useCallback(() => setPlaying(true), [])
   const [webgl] = useState(hasWebGL)
   const [view, setViewState] = useState(initialView)
   const setView = (v: '3d' | '2d') => {
@@ -482,32 +511,38 @@ export default function Replay() {
     if (liveState.status === 'loading') return null // poczekajmy na prawdziwy tor, zamiast budować scenę dwa razy
     return track0 ? mapSource(track0, model.totalLaps) : ovalSource(model.totalLaps)
   }, [model, liveState, trackId]) // eslint-disable-line react-hooks/exhaustive-deps
-  const raf = useRef<number>(0)
-  const last = useRef<number>(0)
-
   useEffect(() => {
-    setT(0)
+    seek(0)
     setPlaying(false)
-  }, [season, round])
+  }, [season, round, seek])
 
+  // Zegar w requestAnimationFrame poza Reactem: czas płynie ciągle (performance.now × prędkość),
+  // a cała strona przerysowuje się tylko co UI_INTERVAL_MS, nie w każdej klatce.
   useEffect(() => {
     if (!playing || !model) return
-    last.current = performance.now()
+    let last = performance.now()
+    let published = last
+    let raf = 0
     const tick = (now: number) => {
-      const dt = (now - last.current) / 1000
-      last.current = now
-      setT((prev) => {
-        const next = prev + dt * speed
-        if (next >= model.duration + 2) {
-          setPlaying(false)
-          return model.duration + 2
-        }
-        return next
-      })
-      raf.current = requestAnimationFrame(tick)
+      const r = advanceClock(tRef.current, now - last, speed, model.duration + 2)
+      last = now
+      tRef.current = r.t
+      if (r.ended) {
+        setT(r.t)
+        setPlaying(false)
+        return
+      }
+      if (now - published >= UI_INTERVAL_MS) {
+        published = now
+        setT(r.t)
+      }
+      raf = requestAnimationFrame(tick)
     }
-    raf.current = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(raf.current)
+    raf = requestAnimationFrame(tick)
+    return () => {
+      cancelAnimationFrame(raf)
+      setT(tRef.current) // po pauzie pokazujemy dokładny czas
+    }
   }, [playing, speed, model])
 
   // Skróty klawiszowe: spacja = play/pauza, strzałki = ±1 okrążenie.
@@ -519,15 +554,15 @@ export default function Replay() {
         setPlaying((p) => !p)
       }
       if (e.code === 'ArrowRight' || e.code === 'ArrowLeft') {
-        const leader = stateAt(model, t)[0]
+        const leader = stateAt(model, tRef.current)[0]
         const lapNow = leader?.lap ?? 0
         const target = Math.max(0, Math.min(model.totalLaps, lapNow + (e.code === 'ArrowRight' ? 1 : -1)))
-        setT(leader.d.cum[Math.min(target, leader.d.cum.length - 1)] + 0.01)
+        seek(leader.d.cum[Math.min(target, leader.d.cum.length - 1)] + 0.01)
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [model, t])
+  }, [model, seek])
 
   if (loading) return <Loader label={`Pobieram czasy okrążeń… ${Math.round(progress * 100)}%`} progress={progress} />
   if (error) return <ErrorBox error={error} />
@@ -549,7 +584,7 @@ export default function Replay() {
   function seekLap(lap: number) {
     const ref = model!.drivers.find((d) => d.finalPos === '1') ?? leader.d
     const i = Math.max(0, Math.min(lap, ref.cum.length - 1))
-    setT(lap <= 0 ? 0 : ref.cum[i - 1] + 0.01)
+    seek(lap <= 0 ? 0 : ref.cum[i - 1] + 0.01)
   }
 
   return (
@@ -581,7 +616,7 @@ export default function Replay() {
       </PageHeader>
 
       <div className="controls card">
-        <button className="btn primary play" aria-label={playing ? 'Pauza' : 'Start'} onClick={() => (t >= model.duration ? (setT(0), setPlaying(true)) : setPlaying((p) => !p))}>
+        <button className="btn primary play" aria-label={playing ? 'Pauza' : 'Start'} onClick={() => (t >= model.duration ? (seek(0), setPlaying(true)) : setPlaying((p) => !p))}>
           <span aria-hidden>{playing ? '❚❚' : t >= model.duration ? '↺' : '▶'}</span>
           <span className="play-label">{playing ? 'Pauza' : t >= model.duration ? 'Od nowa' : 'Start'}</span>
         </button>
@@ -633,7 +668,7 @@ export default function Replay() {
                 raceTitle={`${season} ${raceNamePl(race.raceName)}`}
                 raceName={race.raceName}
                 playing={playing}
-                onPlay={() => setPlaying(true)}
+                onPlay={onPlay}
               />
             </Suspense>
           ) : (
@@ -663,11 +698,7 @@ export default function Replay() {
             <div className="track-card-head">
               <ViewToggle view={view} setView={setView} webgl={webgl} />
             </div>
-            {liveState.status === 'ready' ? (
-              <LiveTrack model={model} t={t} setup={liveState.setup} />
-            ) : (
-              <Track model={model} t={t} track={track} />
-            )}
+            <SmoothMap model={model} t={t} tRef={tRef} playing={playing} setup={liveState.status === 'ready' ? liveState.setup : null} track={track} />
             <p className="muted small center">
               {liveState.status === 'ready'
                 ? 'Prawdziwe pozycje bolidów i kształt toru z OpenF1 (openf1.org)'
