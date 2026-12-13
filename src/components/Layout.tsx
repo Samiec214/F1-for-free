@@ -58,6 +58,10 @@ export default function Layout() {
             <NavLink to="/newsy">Newsy</NavLink>
             <NavLink to="/symulacja">Symulacja na żywo</NavLink>
             <NavLink to="/swiatla">Światła startowe</NavLink>
+            <NavLink to="/aplikacja" className="nav-app" title="Aplikacja i powiadomienia">
+              <span aria-hidden="true">🔔</span>
+              <span className="nav-app-label">Aplikacja</span>
+            </NavLink>
           </nav>
           <label className="season-picker">
             <span>Sezon</span>
