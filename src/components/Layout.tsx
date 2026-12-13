@@ -30,6 +30,7 @@ export default function Layout() {
 
   return (
     <div className="app">
+      <div className="hud-scan" aria-hidden="true" />
       <header className="topbar">
         <div className="topbar-inner">
           <NavLink to="/" className="brand">
@@ -38,6 +39,10 @@ export default function Layout() {
               Pit<b>Wall</b>
             </span>
           </NavLink>
+          <span className="hud-live" aria-hidden="true">
+            <i />
+            Telemetria online
+          </span>
           <button className="menu-toggle" onClick={() => setOpen((o) => !o)} aria-label="Menu">
             <span />
             <span />
