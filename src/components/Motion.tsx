@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { fmt, loadStats } from '../lib/reaction'
 
 const animate = () =>
   typeof window !== 'undefined' && !!window.matchMedia && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -27,87 +29,23 @@ export function CountUp({ value, duration = 1100 }: { value: string | number; du
   return <>{shown === null ? value : shown}</>
 }
 
-type Phase = 'idle' | 'lighting' | 'armed' | 'out' | 'done' | 'jump'
-
-/** Światła startowe: pięć czerwonych świateł zapala się po kolei, gasną po losowej chwili – kliknij jak najszybciej. */
+/** Mały widżet na stronie głównej: pokazuje rekord i otwiera pełnoekranowy test świateł. */
 export function StartLights() {
-  const [phase, setPhase] = useState<Phase>('idle')
-  const [lit, setLit] = useState(0)
-  const [time, setTime] = useState<number | null>(null)
-  const [best, setBest] = useState<number | null>(() => {
-    const b = Number(typeof localStorage !== 'undefined' ? localStorage.getItem('pitwall-best-reaction') : NaN)
-    return Number.isFinite(b) && b > 0 ? b : null
-  })
-  const timers = useRef<number[]>([])
-  const outAt = useRef(0)
-
-  const clear = () => {
-    timers.current.forEach((t) => window.clearTimeout(t))
-    timers.current = []
-  }
-  useEffect(() => clear, [])
-
-  function start() {
-    clear()
-    setTime(null)
-    setLit(0)
-    setPhase('lighting')
-    for (let i = 1; i <= 5; i++) timers.current.push(window.setTimeout(() => setLit(i), i * 900))
-    const hold = 5 * 900 + 300 + Math.random() * 2500
-    timers.current.push(window.setTimeout(() => setPhase('armed'), 5 * 900))
-    timers.current.push(
-      window.setTimeout(() => {
-        setLit(0)
-        setPhase('out')
-        outAt.current = performance.now()
-      }, hold),
-    )
-  }
-
-  function press() {
-    if (phase === 'idle' || phase === 'done' || phase === 'jump') return start()
-    if (phase === 'lighting' || phase === 'armed') {
-      clear()
-      setLit(0)
-      setPhase('jump')
-      return
-    }
-    if (phase === 'out') {
-      const ms = Math.round(performance.now() - outAt.current)
-      setTime(ms)
-      setPhase('done')
-      if (!best || ms < best) {
-        setBest(ms)
-        localStorage.setItem('pitwall-best-reaction', String(ms))
-      }
-    }
-  }
-
-  const label =
-    phase === 'idle'
-      ? 'Sprawdź refleks'
-      : phase === 'lighting' || phase === 'armed'
-        ? 'Czekaj…'
-        : phase === 'out'
-          ? 'START! Klikaj!'
-          : phase === 'jump'
-            ? 'Falstart! Jeszcze raz?'
-            : `${(time! / 1000).toFixed(3)} s · jeszcze raz?`
-
+  const [best] = useState(() => loadStats().best)
   return (
-    <button type="button" className={`start-lights ${phase}`} onClick={press} aria-label="Światła startowe: sprawdź swój refleks">
+    <Link to="/swiatla" className="start-lights idle" aria-label="Światła startowe: sprawdź swój refleks">
       <span className="gantry" aria-hidden="true">
         {[1, 2, 3, 4, 5].map((i) => (
-          <span key={i} className={`pod${lit >= i ? ' on' : ''}`}>
+          <span key={i} className="pod">
             <i />
             <i />
           </span>
         ))}
       </span>
-      <span className="sl-label" aria-live="polite">
-        {label}
-        {best && <em>rekord {(best / 1000).toFixed(3)} s</em>}
+      <span className="sl-label">
+        Sprawdź refleks
+        {best && <em>rekord {fmt(best)}</em>}
       </span>
-    </button>
+    </Link>
   )
 }
