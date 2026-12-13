@@ -12,6 +12,7 @@ import {
   directorCars,
   eventsBetween,
   initialDirector,
+  layoutLabels,
   lerpSample,
   pickRecorderFormat,
   youtubeHighlightsUrl,
@@ -293,5 +294,33 @@ describe('wybór 3D/2D', () => {
     expect(canRun3D({ webgl: true, memoryGb: 2 })).toBe(false)
     expect(canRun3D({ webgl: true, saveData: true })).toBe(false)
     expect(canRun3D({ webgl: true, cores: 8, memoryGb: 8 })).toBe(true)
+  })
+})
+
+describe('podpisy bolidów bez nakładania', () => {
+  const W = 60
+  const H = 20
+  const overlap = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.abs(a.x - b.x) < W && Math.abs(a.y - b.y) < H
+  it('oddalone podpisy zostają na miejscu', () => {
+    const r = layoutLabels([{ id: 'A', x: 0, y: 100, rank: 1 }, { id: 'B', x: 200, y: 100, rank: 2 }], W, H)
+    expect(r.every((l) => l.lift === 0 && l.mode === 'full')).toBe(true)
+  })
+  it('bliskie bolidy: ważniejszy na miejscu, reszta wyżej i bez nakładania', () => {
+    const items = [
+      { id: 'RUS', x: 100, y: 100, rank: 2 },
+      { id: 'VER', x: 105, y: 102, rank: 1 },
+      { id: 'PER', x: 110, y: 98, rank: 3 },
+    ]
+    const r = layoutLabels(items, W, H)
+    const by = Object.fromEntries(r.map((l) => [l.id, l]))
+    expect(by.VER.lift).toBe(0)
+    const boxes = items.map((it) => ({ x: it.x, y: it.y - by[it.id].lift * (H + 2) }))
+    for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) expect(overlap(boxes[i], boxes[j])).toBe(false)
+  })
+  it('duży tłok: pełny podpis dla ważniejszych, znacznik dla pozostałych', () => {
+    const items = Array.from({ length: 8 }, (_, i) => ({ id: `C${i}`, x: 100, y: 100, rank: i }))
+    const r = layoutLabels(items, W, H, 3)
+    expect(r.filter((l) => l.mode === 'full').map((l) => l.id)).toEqual(['C0', 'C1', 'C2', 'C3'])
+    expect(r.filter((l) => l.mode === 'short')).toHaveLength(4)
   })
 })

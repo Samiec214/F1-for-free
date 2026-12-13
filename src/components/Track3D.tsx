@@ -15,6 +15,7 @@ import {
   directShot,
   eventsBetween,
   initialDirector,
+  layoutLabels,
   pickRecorderFormat,
   type ClipAspect,
   type DirectorState,
@@ -315,7 +316,8 @@ export default function Track3D(props: Track3DProps) {
     const glowTex = radialTexture()
     disposables.push(glowTex)
     const carGeo = geo(new THREE.BoxGeometry(W * 0.5, W * 0.22, W * 1.05))
-    const cars = new Map<string, { g: THREE.Group; d: ReplayDriver; head: THREE.Vector3; label: THREE.Sprite }>()
+    const cars = new Map<string, { g: THREE.Group; d: ReplayDriver; head: THREE.Vector3; label: THREE.Sprite; stem: THREE.Sprite; tick: THREE.Sprite }>()
+    const stemMat = mat(new THREE.SpriteMaterial({ color: '#cfe9ef', depthTest: false, transparent: true, opacity: 0.7, sizeAttenuation: false }))
     for (const d of model.drivers) {
       const g = new THREE.Group()
       const body = new THREE.Mesh(carGeo, mat(new THREE.MeshBasicMaterial({ color: d.color })))
@@ -333,9 +335,24 @@ export default function Track3D(props: Track3DProps) {
       label.position.y = W * 0.5
       label.renderOrder = 10
       g.add(label)
+      // cienka linia od bolidu do podniesionego podpisu
+      const stem = new THREE.Sprite(stemMat)
+      stem.center.set(0.5, 0)
+      stem.position.y = W * 0.5
+      stem.renderOrder = 9
+      stem.visible = false
+      g.add(stem)
+      // krótki znacznik w kolorze zespołu, gdy na pełny podpis nie ma miejsca
+      const tick = new THREE.Sprite(mat(new THREE.SpriteMaterial({ color: d.color, depthTest: false, sizeAttenuation: false })))
+      tick.scale.set(0.006, 0.012, 1)
+      tick.center.set(0.5, -0.6)
+      tick.position.y = W * 0.5
+      tick.renderOrder = 10
+      tick.visible = false
+      g.add(tick)
       g.visible = false
       add(g)
-      cars.set(d.id, { g, d, head: new THREE.Vector3(0, 0, 1), label })
+      cars.set(d.id, { g, d, head: new THREE.Vector3(0, 0, 1), label, stem, tick })
     }
 
     // ślad za liderem
@@ -409,6 +426,8 @@ export default function Track3D(props: Track3DProps) {
 
     let raf = 0
     let ensured = -1
+    let frameNo = 0
+    const proj = new THREE.Vector3()
     let lastWall = performance.now()
     const frame = (wall: number) => {
       raf = requestAnimationFrame(frame)
@@ -564,6 +583,38 @@ export default function Track3D(props: Track3DProps) {
             camTarget.copy(look)
           }
           camera.lookAt(camTarget)
+        }
+      }
+
+      // podpisy bez nakładania – układ liczony co 3 klatki (lekko)
+      if (frameNo++ % 3 === 0) {
+        const vw = renderer.domElement.width / renderer.getPixelRatio()
+        const vh = renderer.domElement.height / renderer.getPixelRatio()
+        const pm = camera.projectionMatrix.elements
+        const lw = (0.075 * pm[0] * vw) / 2
+        const lh = (0.028 * pm[5] * vh) / 2
+        const focus = mode === 'tv' ? director.shot?.driverId : mode === 'chase' ? o.follow || leader?.d.id : undefined
+        const items = []
+        for (const c of cars.values()) {
+          if (!c.g.visible) continue
+          proj.copy(c.g.position)
+          proj.y += W * 0.5
+          proj.project(camera)
+          if (proj.z > 1 || Math.abs(proj.x) > 1.2 || Math.abs(proj.y) > 1.2) continue
+          // podpis stoi nad punktem zaczepienia (center.y = -0.4 → dół podpisu 0,4 wysokości wyżej)
+          items.push({ id: c.d.id, x: ((proj.x + 1) / 2) * vw, y: ((1 - proj.y) / 2) * vh - 0.4 * lh, rank: c.d.id === focus ? -1 : (order.get(c.d.id) ?? 99) })
+        }
+        const lay = new Map(layoutLabels(items, lw, lh, 3, 2).map((l) => [l.id, l]))
+        const step = (lh + 2) / lh
+        for (const c of cars.values()) {
+          const l = lay.get(c.d.id)
+          const full = !l || l.mode === 'full'
+          c.label.visible = full
+          c.tick.visible = !full
+          const lift = l && full ? l.lift : 0
+          c.label.center.y = -0.4 - lift * step
+          c.stem.visible = lift > 0
+          if (lift > 0) c.stem.scale.set(0.0015, 0.028 * (0.4 + lift * step), 1)
         }
       }
 

@@ -237,3 +237,48 @@ export function canRun3D(env: {
   if (env.memoryGb != null && env.memoryGb <= 2) return false
   return true
 }
+
+/* ---------- podpisy bolidów bez nakładania ---------- */
+
+export interface LabelIn {
+  id: string
+  /** punkt zaczepienia podpisu na ekranie (px, y w dół) */
+  x: number
+  y: number
+  /** mniejsza = ważniejszy (np. bolid w ujęciu, potem pozycja w wyścigu) */
+  rank: number
+}
+export interface LabelOut {
+  id: string
+  /** o ile wysokości podpisu przesunąć go w górę (0 = nad bolidem) */
+  lift: number
+  /** pełny podpis, krótki znacznik albo nic (poza ekranem) */
+  mode: 'full' | 'short'
+}
+
+/**
+ * Rozkłada podpisy w przestrzeni ekranu: ważniejsze najpierw, kolejne przesuwamy w górę
+ * (o całe wysokości podpisu), aż przestaną nachodzić. Gdy po `maxLift` przesunięciach dalej
+ * jest tłok – zamiast pełnego podpisu sam znacznik. Złożoność O(n²) dla ~20 bolidów – pomijalna.
+ */
+export function layoutLabels(items: LabelIn[], w: number, h: number, maxLift = 3, gap = 2): LabelOut[] {
+  const placed: { x0: number; x1: number; y0: number; y1: number }[] = []
+  const hits = (b: { x0: number; x1: number; y0: number; y1: number }) =>
+    placed.some((p) => b.x0 < p.x1 + gap && b.x1 + gap > p.x0 && b.y0 < p.y1 + gap && b.y1 + gap > p.y0)
+  const out: LabelOut[] = []
+  for (const it of [...items].sort((a, b) => a.rank - b.rank)) {
+    let done = false
+    for (let lift = 0; lift <= maxLift; lift++) {
+      const y1 = it.y - lift * (h + gap)
+      const box = { x0: it.x - w / 2, x1: it.x + w / 2, y0: y1 - h, y1 }
+      if (!hits(box)) {
+        placed.push(box)
+        out.push({ id: it.id, lift, mode: 'full' })
+        done = true
+        break
+      }
+    }
+    if (!done) out.push({ id: it.id, lift: 0, mode: 'short' })
+  }
+  return out
+}
