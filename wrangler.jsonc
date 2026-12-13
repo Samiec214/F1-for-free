@@ -1,10 +1,27 @@
-// Cloudflare Workers (darmowe statyczne pliki): publikuje gotowy katalog dist/.
+// Cloudflare Worker „app”: gotowy katalog dist/ (strona) + serwer powiadomień push (worker/index.ts).
 // Nazwa musi być taka sama jak nazwa Workera w panelu Cloudflare; od niej zależy adres
 // https://<nazwa>.<twoja-subdomena>.workers.dev
 {
   "name": "app",
+  "main": "worker/index.ts",
   "compatibility_date": "2026-12-09",
   "assets": {
-    "directory": "./dist"
-  }
+    "directory": "./dist",
+    "binding": "ASSETS",
+    // tylko /api/* uruchamia kod Workera; pozostałe pliki serwuje Cloudflare bez kosztu wywołań
+    "run_worker_first": ["/api/*"]
+  },
+  // Subskrypcje powiadomień i znaczniki „wysłane”. Bez „id” Wrangler sam utworzy przestrzeń KV
+  // przy pierwszej publikacji (token musi mieć uprawnienie Workers KV Storage: Edit).
+  "kv_namespaces": [{ "binding": "PUSH" }],
+  // Limit zapytań do /api/push (darmowy limiter Cloudflare): 20 na minutę z jednego adresu IP.
+  "ratelimits": [{ "name": "PUSH_LIMIT", "namespace_id": "4711", "simple": { "limit": 20, "period": 60 } }],
+  // Co minutę: czy za ~15 minut startuje kwalifikacja / sprint / wyścig?
+  "triggers": { "crons": ["* * * * *"] },
+  "vars": {
+    // Klucz publiczny VAPID (jawny). Prywatny jest TYLKO sekretem Workera: VAPID_PRIVATE_KEY.
+    "VAPID_PUBLIC_KEY": "BKYprLMsdvyyLhxG_986JQwmA30UC02d7OdgEF9bjPYQZOjqUbNwMCqoqt9HZFjXJaTobenlt7E4GV0KvFh5kvw",
+    "VAPID_SUBJECT": "https://samiec214.github.io/F1-for-free/"
+  },
+  "observability": { "enabled": true }
 }

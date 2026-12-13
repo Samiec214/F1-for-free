@@ -1,0 +1,7 @@
+// Zapasowa konfiguracja: sama strona, bez serwera powiadomień. Używana przez workflow publikacji
+// tylko wtedy, gdy nie udało się przygotować przestrzeni KV (np. token bez uprawnienia Workers KV).
+{
+  "name": "app",
+  "compatibility_date": "2026-12-09",
+  "assets": { "directory": "./dist" }
+}

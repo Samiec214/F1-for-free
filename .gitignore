@@ -24,3 +24,7 @@ dist-ssr
 *.sw?
 audit-report.md
 public/data/
+
+# sekrety lokalne Workera (wrangler dev)
+.dev.vars
+.wrangler

@@ -14,6 +14,7 @@ const DriverProfile = lazy(() => import('./pages/DriverProfile'))
 const Replay = lazy(() => import('./pages/Replay'))
 const News = lazy(() => import('./pages/News'))
 const Lights = lazy(() => import('./pages/Lights'))
+const AppPage = lazy(() => import('./pages/AppPage'))
 const ReplayPicker = lazy(() => import('./pages/Replay').then((m) => ({ default: m.ReplayPicker })))
 
 export default function App() {
@@ -33,6 +34,7 @@ export default function App() {
             <Route path="symulacja" element={<ReplayPicker />} />
             <Route path="symulacja/:season/:round" element={<Replay />} />
             <Route path="swiatla" element={<Lights />} />
+            <Route path="aplikacja" element={<AppPage />} />
             <Route path="home" element={<Navigate to="/" replace />} />
             <Route path="*" element={<Empty>Nie ma takiej strony. Wróć na start.</Empty>} />
           </Route>

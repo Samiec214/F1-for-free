@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { getSchedule } from '../api/f1'
 import { getMeta } from '../api/local'
@@ -5,6 +6,9 @@ import { Empty, ErrorBox, Flag, Loader, PageHeader } from '../components/ui'
 import { useAsync, useNow } from '../hooks/useAsync'
 import { fmtSession, raceDate, raceSessions, weekendRange } from '../lib/format'
 import { countN, raceShortPl } from '../lib/pl'
+
+// Globus (WebGL) to osobny plik JS – pobierany dopiero na tej stronie.
+const CalendarGlobe = lazy(() => import('../components/CalendarGlobe'))
 
 export default function Calendar() {
   const { season = '' } = useParams()
@@ -25,7 +29,15 @@ export default function Calendar() {
           {sprints > 0 && ` · ${countN(sprints, 'weekend', 'weekendy', 'weekendów')} ze sprintem`}
         </p>
         {note && <p className="notice small">{note}</p>}
+        <Link to="/aplikacja" className="btn small cal-push">
+          🔔 Przypomnienia 15 min przed sesją
+        </Link>
       </PageHeader>
+      {data.length > 0 && (
+        <Suspense fallback={<div className="globe-panel globe-loading" aria-hidden="true" />}>
+          <CalendarGlobe races={data} season={season} nextIdx={nextIdx} />
+        </Suspense>
+      )}
       {!data.length && <Empty>Kalendarz na ten sezon nie został jeszcze ogłoszony.</Empty>}
       <div className="calendar">
         {data.map((r, i) => {
