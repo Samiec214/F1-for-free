@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { getLaps, getPitStops, getRaceResults, getSchedule } from '../api/f1'
@@ -16,6 +16,48 @@ import { teamColor } from '../lib/teams'
 import { useCurrentSeason } from '../season'
 import { raceNamePl, raceShortPl } from '../lib/pl'
 import { neutralAt, neutralWindows } from '../lib/strategy'
+import { canRun3D, youtubeHighlightsUrl } from '../lib/broadcast'
+import { liveSource, mapSource, ovalSource } from '../lib/scene3d'
+
+// three.js trafia do osobnego chunku – ładowany dopiero, gdy ktoś włączy widok 3D
+const Track3D = lazy(() => import('../components/Track3D'))
+const VIEW_KEY = 'pitwall:sim-view'
+
+function hasWebGL() {
+  try {
+    const c = document.createElement('canvas')
+    return !!(c.getContext('webgl2') ?? c.getContext('webgl'))
+  } catch {
+    return false
+  }
+}
+
+/** Domyślnie 3D, chyba że brak WebGL albo słabe urządzenie (wtedy mapa 2D). Wybór użytkownika zapamiętujemy. */
+function initialView(): '3d' | '2d' {
+  const webgl = hasWebGL()
+  if (!webgl) return '2d'
+  try {
+    const saved = localStorage.getItem(VIEW_KEY)
+    if (saved === '3d' || saved === '2d') return saved
+  } catch {
+    /* tryb prywatny */
+  }
+  const nav = navigator as Navigator & { deviceMemory?: number; connection?: { saveData?: boolean } }
+  return canRun3D({ webgl, cores: nav.hardwareConcurrency, memoryGb: nav.deviceMemory, saveData: nav.connection?.saveData }) ? '3d' : '2d'
+}
+
+function ViewToggle({ view, setView, webgl }: { view: '3d' | '2d'; setView: (v: '3d' | '2d') => void; webgl: boolean }) {
+  return (
+    <div className="seg view-toggle" role="group" aria-label="Widok">
+      <button className={view === '3d' ? 'active' : ''} aria-pressed={view === '3d'} disabled={!webgl} onClick={() => setView('3d')} title={webgl ? '' : 'Brak WebGL'}>
+        3D
+      </button>
+      <button className={view === '2d' ? 'active' : ''} aria-pressed={view === '2d'} onClick={() => setView('2d')}>
+        Mapa 2D
+      </button>
+    </div>
+  )
+}
 
 const SPEEDS = [1, 10, 30, 60, 120]
 const ROW_H = 38
@@ -414,6 +456,32 @@ export default function Replay() {
   const [t, setT] = useState(0)
   const [playing, setPlaying] = useState(false)
   const [speed, setSpeed] = useState(30)
+  const tRef = useRef(0)
+  useEffect(() => {
+    tRef.current = t
+  }, [t])
+  const [webgl] = useState(hasWebGL)
+  const [view, setViewState] = useState(initialView)
+  const setView = (v: '3d' | '2d') => {
+    setViewState(v)
+    try {
+      localStorage.setItem(VIEW_KEY, v)
+    } catch {
+      /* tryb prywatny */
+    }
+  }
+  const race0 = data?.race
+  const track0 = race0 ? findCircuit(race0.Circuit.Location.lat, race0.Circuit.Location.long, season, race0.raceName) : null
+  const trackId = track0?.shape.id
+  const scene = useMemo(() => {
+    if (!model) return null
+    if (liveState.status === 'ready') {
+      const src = liveSource(liveState.setup, model.totalLaps)
+      if (src) return src
+    }
+    if (liveState.status === 'loading') return null // poczekajmy na prawdziwy tor, zamiast budować scenę dwa razy
+    return track0 ? mapSource(track0, model.totalLaps) : ovalSource(model.totalLaps)
+  }, [model, liveState, trackId]) // eslint-disable-line react-hooks/exhaustive-deps
   const raf = useRef<number>(0)
   const last = useRef<number>(0)
 
@@ -507,6 +575,9 @@ export default function Replay() {
           {race.Circuit.circuitName} · odtworzenie z czasów okrążeń (bez wideo)
           <span className="hide-sm"> · Spacja: start/pauza, ←/→: okrążenie</span>
         </p>
+        <a className="btn small yt-btn" href={youtubeHighlightsUrl(season, race.raceName)} target="_blank" rel="noopener noreferrer">
+          ▶ Zobacz skrót wyścigu na YouTube
+        </a>
       </PageHeader>
 
       <div className="controls card">
@@ -545,6 +616,39 @@ export default function Replay() {
         </div>
       </div>
 
+      {view === '3d' && (
+        <section className="card sim3d-card">
+          <div className="card-head">
+            <h2>Symulacja 3D</h2>
+            <ViewToggle view={view} setView={setView} webgl={webgl} />
+          </div>
+          {scene ? (
+            <Suspense fallback={<div className="sim3d-wait muted small">Wczytuję widok 3D…</div>}>
+              <Track3D
+                model={model}
+                source={scene}
+                tRef={tRef}
+                live={liveState.status === 'ready' ? liveState.setup : undefined}
+                season={season}
+                raceTitle={`${season} ${raceNamePl(race.raceName)}`}
+                raceName={race.raceName}
+                playing={playing}
+                onPlay={() => setPlaying(true)}
+              />
+            </Suspense>
+          ) : (
+            <div className="sim3d-wait muted small">Łączę z OpenF1, żeby zbudować tor w 3D z prawdziwymi wysokościami…</div>
+          )}
+          <p className="muted small center">
+            {scene?.kind === 'live'
+              ? 'Kształt i wysokości toru oraz pozycje bolidów z OpenF1 (openf1.org)'
+              : scene?.kind === 'map'
+                ? `${track!.shape.name} · tor płaski (brak wysokości przed 2023 r.) · pozycje z czasów okrążeń`
+                : 'Brak mapy toru z tego roku – schemat. Pozycje liczone z czasów okrążeń.'}
+          </p>
+        </section>
+      )}
+
       <div className="replay-grid">
         <section className="card tower-card">
           <div className="card-head">
@@ -554,7 +658,11 @@ export default function Replay() {
           <Tower model={model} t={t} />
         </section>
         <div className="replay-side">
+          {view === '2d' && (
           <section className="card track-card">
+            <div className="track-card-head">
+              <ViewToggle view={view} setView={setView} webgl={webgl} />
+            </div>
             {liveState.status === 'ready' ? (
               <LiveTrack model={model} t={t} setup={liveState.setup} />
             ) : (
@@ -570,6 +678,7 @@ export default function Replay() {
                     : 'Brak dokładnej mapy toru w układzie z tego roku – schemat. Pozycje liczone z czasów okrążeń.'}
             </p>
           </section>
+          )}
           <section className="card">
             <div className="card-head">
               <h2>Komentarz</h2>
