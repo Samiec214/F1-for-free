@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PitWall – makieta 1: Pit Wall HUD</title>
+<style>
+:root{--bg:#04070c;--glass:rgba(14,26,40,.55);--line:rgba(80,230,255,.28);--cy:#4ff0ff;--mg:#ff3d7f;--lime:#b6ff3c;--tx:#d8ecf5;--mut:#6f8aa0;--mono:ui-monospace,"SF Mono","JetBrains Mono",Menlo,Consolas,monospace}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--tx);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:hidden}
+body::before{content:"";position:fixed;inset:0;background:url(../../../public/media/hero-poster.webp) center/cover;opacity:.16;filter:saturate(.4) hue-rotate(160deg);z-index:-2}
+body::after{content:"";position:fixed;inset:0;z-index:-1;background:linear-gradient(rgba(79,240,255,.05) 1px,transparent 1px) 0 0/100% 4px,radial-gradient(ellipse at 50% 0,rgba(79,240,255,.12),transparent 60%);pointer-events:none}
+.scan{position:fixed;left:0;right:0;height:120px;top:-120px;background:linear-gradient(transparent,rgba(79,240,255,.08),transparent);animation:scan 6s linear infinite;pointer-events:none;z-index:50}
+@keyframes scan{to{transform:translateY(calc(100vh + 120px))}}
+header{display:flex;align-items:center;gap:16px;padding:14px 22px;border-bottom:1px solid var(--line);backdrop-filter:blur(10px);position:sticky;top:0;z-index:10;background:rgba(4,7,12,.7)}
+.logo{font:700 18px var(--mono);letter-spacing:.2em}.logo b{color:var(--cy)}
+nav{display:flex;gap:4px;margin-left:auto;font:12px var(--mono);text-transform:uppercase;letter-spacing:.12em}
+nav a{color:var(--mut);text-decoration:none;padding:6px 10px;border:1px solid transparent}
+nav a.on,nav a:hover{color:var(--cy);border-color:var(--line)}
+.live{font:11px var(--mono);color:var(--lime);display:flex;align-items:center;gap:6px}.live i{width:7px;height:7px;border-radius:50%;background:var(--lime);box-shadow:0 0 10px var(--lime);animation:bl 1.2s infinite}
+@keyframes bl{50%{opacity:.2}}
+main{max-width:1320px;margin:auto;padding:22px;display:grid;gap:18px;grid-template-columns:repeat(12,minmax(0,1fr))}
+.p{grid-column:span 12;background:var(--glass);border:1px solid var(--line);backdrop-filter:blur(14px);position:relative;padding:18px;clip-path:polygon(0 0,calc(100% - 18px) 0,100% 18px,100% 100%,18px 100%,0 calc(100% - 18px))}
+.p::before{content:attr(data-id);position:absolute;top:6px;right:24px;font:10px var(--mono);color:var(--mut);letter-spacing:.15em}
+.p h2{font:600 11px var(--mono);letter-spacing:.25em;text-transform:uppercase;color:var(--cy);margin-bottom:14px;display:flex;align-items:center;gap:10px}
+.p h2::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,var(--line),transparent)}
+.c8{grid-column:span 8}.c4{grid-column:span 4}.c6{grid-column:span 6}.c5{grid-column:span 5}.c7{grid-column:span 7}
+@media(max-width:900px){.c8,.c4,.c6,.c5,.c7{grid-column:span 12}nav{display:none}main{padding:12px;gap:12px}}
+.hero h1{font:700 clamp(28px,5vw,56px)/1 system-ui;letter-spacing:-.02em}.hero h1 span{color:var(--cy)}
+.sub{color:var(--mut);font:13px var(--mono);margin:8px 0 18px}
+.cd{display:flex;gap:10px;flex-wrap:wrap}
+.cd div{border:1px solid var(--line);padding:10px 14px;min-width:84px;text-align:center;background:rgba(0,0,0,.3)}
+.cd b{display:block;font:700 clamp(30px,5vw,48px)/1 var(--mono);color:#fff;text-shadow:0 0 18px rgba(79,240,255,.6)}
+.cd small{font:10px var(--mono);color:var(--mut);letter-spacing:.2em}
+.sess{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-top:16px;font:12px var(--mono)}
+.sess div{border-left:2px solid var(--cy);padding:4px 10px;background:rgba(79,240,255,.04)}.sess div.nx{border-color:var(--mg);background:rgba(255,61,127,.08)}
+.pod{display:flex;align-items:flex-end;gap:8px;height:220px}
+.pod div{flex:1;border:1px solid var(--line);border-bottom:none;display:flex;flex-direction:column;justify-content:flex-start;align-items:center;padding:10px 4px;background:linear-gradient(rgba(79,240,255,.15),transparent);transform-origin:bottom;animation:grow 1s cubic-bezier(.2,.8,.2,1) both}
+.pod div:nth-child(1){height:72%;animation-delay:.2s}.pod div:nth-child(2){height:100%;border-color:var(--cy);box-shadow:0 0 30px rgba(79,240,255,.2) inset}.pod div:nth-child(3){height:55%;animation-delay:.4s}
+@keyframes grow{from{transform:scaleY(0)}}
+.pod b{font:700 26px var(--mono)}.pod span{font:12px var(--mono);color:var(--mut);text-align:center}
+table{width:100%;border-collapse:collapse;font:13px var(--mono)}
+td,th{padding:7px 6px;text-align:left;border-bottom:1px solid rgba(79,240,255,.08)}th{font-size:10px;color:var(--mut);letter-spacing:.15em;font-weight:400}
+tr{transition:background .2s}tbody tr:hover{background:rgba(79,240,255,.08)}
+.tm{display:inline-block;width:3px;height:14px;vertical-align:middle;margin-right:8px}
+.bar{height:4px;background:rgba(255,255,255,.06);position:relative;min-width:60px}.bar i{position:absolute;inset:0 auto 0 0;background:var(--cy);box-shadow:0 0 8px var(--cy)}
+.num{text-align:right}
+/* lights */
+.lights{display:flex;gap:clamp(6px,2vw,16px);justify-content:center;margin:10px 0 16px}
+.lamp{width:clamp(38px,9vw,64px);aspect-ratio:1;border-radius:50%;border:1px solid var(--line);background:#160308;transition:background .05s,box-shadow .05s}
+.lamp.on{background:radial-gradient(#ff8fa8,#ff1e4e 55%,#7a0018);box-shadow:0 0 30px #ff1e4e,0 0 70px rgba(255,30,78,.5)}
+.rt{text-align:center;font:700 clamp(36px,7vw,64px)/1 var(--mono);min-height:66px}
+.rt.good{color:var(--lime);text-shadow:0 0 20px var(--lime)}.rt.bad{color:var(--mg)}
+.btn{font:600 12px var(--mono);letter-spacing:.2em;text-transform:uppercase;color:var(--bg);background:var(--cy);border:0;padding:14px 24px;cursor:pointer;clip-path:polygon(10px 0,100% 0,calc(100% - 10px) 100%,0 100%);display:block;margin:14px auto 0}
+.btn:active{transform:scale(.97)}
+.hist{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-top:14px;font:11px var(--mono);text-align:center}
+.hist div{border:1px solid var(--line);padding:6px 2px;color:var(--mut)}.hist div b{display:block;color:var(--tx);font-size:14px}
+.cmp{font:12px var(--mono);color:var(--mut);margin-top:10px;text-align:center}
+/* driver */
+.drv{display:grid;grid-template-columns:200px 1fr;gap:18px;align-items:center}
+@media(max-width:600px){.drv{grid-template-columns:1fr}}
+.helm{aspect-ratio:1;border:1px solid var(--line);display:grid;place-items:center;font:700 72px var(--mono);color:#ff8000;text-shadow:0 0 30px rgba(255,128,0,.6);background:radial-gradient(circle,rgba(255,128,0,.12),transparent 70%)}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0}
+@media(max-width:600px){.stats{grid-template-columns:repeat(2,1fr)}}
+.stats div{border:1px solid var(--line);padding:8px}.stats b{font:700 24px var(--mono);display:block}.stats small{font:10px var(--mono);color:var(--mut);letter-spacing:.1em}
+svg.spark{width:100%;height:80px}
+canvas{width:100%;height:340px;display:block}
+.hint{font:11px var(--mono);color:var(--mut)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.scan{display:none}}
+</style>
+</head>
+<body>
+<div class="scan"></div>
+<header>
+ <div class="logo">PIT<b>WALL</b>_</div>
+ <div class="live"><i></i>TELEMETRIA ONLINE</div>
+ <nav><a class="on" href="#">Start</a><a href="#">Wyniki</a><a href="#">Kalendarz</a><a href="#">Symulacja</a><a href="#">Kierowcy</a><a href="#">Newsy</a></nav>
+</header>
+<main>
+ <section class="p c8 hero" data-id="SYS.01 // NEXT SESSION">
+  <h2>Następna sesja</h2>
+  <h1>GP Australii <span>2027</span></h1>
+  <p class="sub">MELBOURNE · ALBERT PARK · 5,278 KM · 58 OKR. · TRENING 1</p>
+  <div class="cd" id="cd"><div><b data-k="d">00</b><small>DNI</small></div><div><b data-k="h">00</b><small>GODZ</small></div><div><b data-k="m">00</b><small>MIN</small></div><div><b data-k="s">00</b><small>SEK</small></div></div>
+  <div class="sess"><div class="nx">PT 02:30 · TRENING 1</div><div>PT 06:00 · TRENING 2</div><div>SB 02:30 · TRENING 3</div><div>SB 06:00 · KWALIFIKACJE</div><div>ND 05:00 · WYŚCIG</div></div>
+ </section>
+ <section class="p c4" data-id="SYS.02 // ABU ZABI">
+  <h2>Podium · finał 2026</h2>
+  <div class="pod"><div><b>2</b><span>PIASTRI<br>+2.418</span></div><div><b>1</b><span>NORRIS<br>1:26:07.4</span></div><div><b>3</b><span>VERSTAPPEN<br>+5.902</span></div></div>
+ </section>
+ <section class="p c7" data-id="SYS.03 // WDC">
+  <h2>Klasyfikacja kierowców 2026</h2>
+  <table><thead><tr><th>POS</th><th>KIEROWCA</th><th>ZESPÓŁ</th><th></th><th class="num">PKT</th></tr></thead><tbody id="tb"></tbody></table>
+ </section>
+ <section class="p c5" data-id="SYS.04 // REACTION">
+  <h2>Test świateł startowych</h2>
+  <div class="lights" id="lights"></div>
+  <div class="rt" id="rt">--- ms</div>
+  <button class="btn" id="go">Start / Reakcja</button>
+  <div class="hist" id="hist"></div>
+  <p class="cmp" id="cmp">Kliknij, spacja lub dotknij. Falstart = skucha.</p>
+ </section>
+ <section class="p c7" data-id="SYS.05 // DRIVER 04">
+  <h2>Kierowca · profil</h2>
+  <div class="drv"><div class="helm">04</div><div>
+   <h1 style="font:700 32px system-ui">Lando Norris</h1><p class="sub">McLAREN · GBR · UR. 13.11.1999</p>
+   <div class="stats"><div><b data-n="9">0</b><small>WYGRANE 2026</small></div><div><b data-n="18">0</b><small>PODIA</small></div><div><b data-n="11">0</b><small>POLE</small></div><div><b data-n="438">0</b><small>PUNKTY</small></div></div>
+   <svg class="spark" viewBox="0 0 240 80" preserveAspectRatio="none"><polyline id="spark" fill="none" stroke="#4ff0ff" stroke-width="1.5"/></svg>
+   <p class="hint">Pozycja na mecie · 24 rundy 2026</p></div></div>
+ </section>
+ <section class="p c5" data-id="SYS.06 // 3D PREVIEW">
+  <h2>Tor 3D · Albert Park</h2>
+  <canvas id="trk"></canvas>
+  <p class="hint">Przeciągnij, aby obrócić · punkty = bolidy z symulacji</p>
+ </section>
+</main>
+<script>
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+// countdown
+const T=new Date('2027-03-05T01:30:00Z');
+function cd(){let s=Math.max(0,(T-Date.now())/1e3|0);const v={d:s/86400|0,h:s/3600%24|0,m:s/60%60|0,s:s%60};for(const k in v)document.querySelector(`[data-k=${k}]`).textContent=String(v[k]).padStart(2,'0')}
+cd();setInterval(cd,1000);
+// standings
+const D=[['Lando Norris','McLaren','#ff8000',438],['Oscar Piastri','McLaren','#ff8000',401],['Max Verstappen','Red Bull','#3671c6',386],['George Russell','Mercedes','#27f4d2',297],['Charles Leclerc','Ferrari','#e8002d',254],['Lewis Hamilton','Ferrari','#e8002d',198],['Kimi Antonelli','Mercedes','#27f4d2',176],['Alexander Albon','Williams','#64c4ff',91]];
+document.getElementById('tb').innerHTML=D.map((d,i)=>`<tr><td>${String(i+1).padStart(2,'0')}</td><td><span class="tm" style="background:${d[2]}"></span>${d[0]}</td><td style="color:var(--mut)">${d[1]}</td><td><div class="bar"><i style="width:${d[3]/4.38}%;background:${d[2]};box-shadow:0 0 8px ${d[2]}"></i></div></td><td class="num" data-n="${d[3]}">0</td></tr>`).join('');
+// count-up
+function countUp(el){const n=+el.dataset.n;if(RM){el.textContent=n;return}const t0=performance.now();(function f(t){const p=Math.min(1,(t-t0)/1200);el.textContent=Math.round(n*(1-Math.pow(1-p,3)));if(p<1)requestAnimationFrame(f)})(t0)}
+const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){countUp(e.target);io.unobserve(e.target)}}));document.querySelectorAll('[data-n]').forEach(e=>io.observe(e));
+// spark
+const pos=[1,2,1,3,1,2,4,1,1,2,1,3,2,1,5,1,2,1,1,3,2,1,2,1];document.getElementById('spark').setAttribute('points',pos.map((p,i)=>`${i*10.4},${4+p*14}`).join(' '));
+// lights
+const L=document.getElementById('lights');for(let i=0;i<5;i++)L.innerHTML+='<div class="lamp"></div>';
+const lamps=[...L.children],rt=document.getElementById('rt'),cmp=document.getElementById('cmp');let st='idle',tGo=0,tim=[],hist=[];
+function reset(){tim.forEach(clearTimeout);tim=[];lamps.forEach(l=>l.classList.remove('on'))}
+function press(){
+ if(st==='idle'||st==='done'){reset();st='arm';rt.className='rt';rt.textContent='...';lamps.forEach((l,i)=>tim.push(setTimeout(()=>l.classList.add('on'),600+i*900)));tim.push(setTimeout(()=>{lamps.forEach(l=>l.classList.remove('on'));tGo=performance.now();st='go'},600+4*900+700+Math.random()*2300))}
+ else if(st==='arm'){reset();st='done';rt.className='rt bad';rt.textContent='FALSTART';cmp.textContent='Kara: przejazd przez aleję serwisową.'}
+ else if(st==='go'){const ms=Math.round(performance.now()-tGo);st='done';rt.className='rt'+(ms<250?' good':'');rt.textContent=ms+' ms';hist.unshift(ms);hist=hist.slice(0,5);
+  document.getElementById('hist').innerHTML=hist.map((h,i)=>`<div><b>${h}</b>#${i+1}</div>`).join('');
+  cmp.textContent=ms<200?'Poziom kierowcy F1 (~0,2 s). Tor jest Twój.':ms<280?'Bardzo dobrze — szybciej niż większość kibiców.':'Średnio. Spróbuj jeszcze raz.'}}
+document.getElementById('go').onclick=press;addEventListener('keydown',e=>{if(e.code==='Space'){e.preventDefault();press()}});
+// 3D track (pure canvas projection)
+const cv=document.getElementById('trk'),cx=cv.getContext('2d');
+const P=[[0,0],[.3,-.05],[.6,0],[.85,.12],[.95,.35],[.8,.5],[.85,.7],[.65,.85],[.4,.78],[.2,.9],[0,.75],[-.1,.5],[-.05,.25]].map(([x,y])=>[x-.45,y-.45]);
+function sp(t){const n=P.length,i=Math.floor(t*n)%n,f=t*n-Math.floor(t*n);const p0=P[(i-1+n)%n],p1=P[i],p2=P[(i+1)%n],p3=P[(i+2)%n];const c=(a,b,c2,d)=>.5*(2*b+(-a+c2)*f+(2*a-5*b+4*c2-d)*f*f+(-a+3*b-3*c2+d)*f*f*f);return[c(p0[0],p1[0],p2[0],p3[0]),c(p0[1],p1[1],p2[1],p3[1])]}
+const pts=[...Array(300)].map((_,i)=>sp(i/300));let rot=.6,drag=null,clock=0;
+cv.onpointerdown=e=>{drag=e.clientX;cv.setPointerCapture(e.pointerId)};cv.onpointermove=e=>{if(drag!=null){rot+=(e.clientX-drag)*.01;drag=e.clientX}};cv.onpointerup=()=>drag=null;
+function prj(x,y,z,w,h){const c=Math.cos(rot),s=Math.sin(rot);const X=x*c-y*s,Y=x*s+y*c;const tilt=.95,yy=Y*Math.cos(tilt)-z,zz=Y*Math.sin(tilt)+2;const k=Math.min(w,h)*1.5/zz;return[w/2+X*k,h/2+yy*k]}
+function draw(){const r=devicePixelRatio||1,w=cv.clientWidth,h=cv.clientHeight;if(cv.width!==w*r){cv.width=w*r;cv.height=h*r}cx.setTransform(r,0,0,r,0,0);cx.clearRect(0,0,w,h);
+ cx.strokeStyle='rgba(79,240,255,.08)';for(let g=-5;g<=5;g++){cx.beginPath();let a=prj(g/8,-.65,0,w,h),b=prj(g/8,.65,0,w,h);cx.moveTo(...a);cx.lineTo(...b);a=prj(-.65,g/8,0,w,h);b=prj(.65,g/8,0,w,h);cx.moveTo(...a);cx.lineTo(...b);cx.stroke()}
+ cx.lineWidth=2;cx.strokeStyle='#4ff0ff';cx.shadowColor='#4ff0ff';cx.shadowBlur=12;cx.beginPath();pts.forEach((p,i)=>{const q=prj(p[0],p[1],.02*Math.sin(i/20),w,h);i?cx.lineTo(...q):cx.moveTo(...q)});cx.closePath();cx.stroke();cx.shadowBlur=0;
+ ['#ff8000','#ff8000','#3671c6','#27f4d2','#e8002d'].forEach((c,i)=>{const p=sp((clock*.05+1-i*.018)%1),q=prj(p[0],p[1],.03,w,h);cx.fillStyle=c;cx.shadowColor=c;cx.shadowBlur=14;cx.beginPath();cx.arc(...q,4.5,0,7);cx.fill()});cx.shadowBlur=0;
+ if(!RM){clock+=1/60;if(drag==null)rot+=.002}requestAnimationFrame(draw)}
+draw();
+</script>
+</body>
+</html>

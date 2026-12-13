@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PitWall – makieta 4: Monochrome Red</title>
+<style>
+:root{--r:#e10600;--k:#0a0a0a;--g:#8a8a8a;--l:#e6e6e6;--bg:#fafaf8}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--k);font:16px/1.5 "Helvetica Neue",Helvetica,Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+.w{max-width:1280px;margin:auto;padding:0 clamp(20px,4vw,48px)}
+header{display:flex;align-items:center;height:72px;border-bottom:1px solid var(--k)}
+.logo{font-weight:700;letter-spacing:-.02em}.logo i{display:inline-block;width:8px;height:8px;background:var(--r);margin-left:4px}
+nav{margin-left:auto;display:flex;gap:28px;font-size:14px}nav a{color:var(--k);text-decoration:none}nav a.on{color:var(--r)}
+@media(max-width:760px){nav{display:none}}
+.grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));column-gap:24px}
+.lab{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--g)}
+.hero{padding:10vh 0 6vh;border-bottom:1px solid var(--l)}
+.hero h1{grid-column:1/-1;font-weight:700;font-size:clamp(56px,11vw,168px);line-height:.88;letter-spacing:-.055em;margin:18px 0 6vh}
+.hero h1 span{color:var(--r)}
+.cd{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--k)}
+.cd div{padding:18px 0 0;border-right:1px solid var(--l)}.cd div:last-child{border:0}
+.cd b{display:block;font-weight:500;font-size:clamp(40px,7vw,104px);line-height:1;letter-spacing:-.05em;font-variant-numeric:tabular-nums}
+.cd div+div{padding-left:18px}
+section{padding:12vh 0;border-bottom:1px solid var(--l)}
+h2{font-weight:700;font-size:clamp(32px,4.4vw,60px);letter-spacing:-.04em;line-height:1;grid-column:1/5}
+.body{grid-column:5/-1}
+@media(max-width:860px){h2,.body{grid-column:1/-1}h2{margin-bottom:5vh}}
+.pod{display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid var(--k)}
+.pod div{padding:22px 18px 0 0}.pod b{font-size:clamp(64px,9vw,128px);font-weight:300;letter-spacing:-.06em;line-height:1;display:block}
+.pod div:first-child b{color:var(--r)}.pod span{font-weight:600}.pod small{display:block;color:var(--g);font-size:13px}
+.row{display:grid;grid-template-columns:48px 1fr auto 80px;gap:16px;align-items:center;padding:14px 0;border-top:1px solid var(--l);transition:color .25s}
+.row:hover{color:var(--r)}.row .n{color:var(--g);font-variant-numeric:tabular-nums}.row .t{color:var(--g);font-size:14px}.row .p{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+@media(max-width:560px){.row .t{display:none}.row{grid-template-columns:36px 1fr 60px}}
+.lights{display:flex;gap:clamp(10px,2vw,20px);margin-bottom:5vh}
+.lamp{width:clamp(44px,8vw,88px);aspect-ratio:1;border-radius:50%;border:1px solid var(--k);transition:background .06s}
+.lamp.on{background:var(--r);border-color:var(--r)}
+.rt{font-size:clamp(64px,10vw,140px);font-weight:300;letter-spacing:-.06em;line-height:1;font-variant-numeric:tabular-nums}
+.ctl{display:flex;align-items:center;gap:24px;margin-top:4vh;flex-wrap:wrap}
+.btn{font:600 15px inherit;font-family:inherit;padding:16px 30px;border-radius:999px;border:1px solid var(--k);background:var(--k);color:#fff;cursor:pointer;transition:background .2s,border-color .2s}
+.btn:hover{background:var(--r);border-color:var(--r)}
+.msg{color:var(--g);font-size:14px}
+.drv{display:grid;grid-template-columns:1fr 1fr;gap:24px;align-items:end}
+@media(max-width:700px){.drv{grid-template-columns:1fr}}
+.drv .big{font-size:clamp(140px,22vw,300px);font-weight:700;line-height:.8;letter-spacing:-.07em;color:var(--r)}
+.kv{display:grid;grid-template-columns:repeat(2,1fr);border-top:1px solid var(--k)}
+.kv div{padding:16px 0;border-bottom:1px solid var(--l)}.kv b{display:block;font-size:36px;font-weight:500;letter-spacing:-.04em}
+canvas{width:100%;height:min(60vh,520px);display:block;cursor:grab}
+footer{padding:6vh 0;color:var(--g);font-size:13px}
+.rv{opacity:0;transform:translateY(24px);transition:opacity .9s,transform .9s cubic-bezier(.2,.7,.2,1)}.rv.in{opacity:1;transform:none}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}.rv{opacity:1;transform:none}}
+</style>
+</head>
+<body>
+<div class="w">
+<header><div class="logo">PitWall<i></i></div><nav><a class="on" href="#">Start</a><a href="#">Wyniki</a><a href="#">Kalendarz</a><a href="#">Symulacja</a><a href="#">Kierowcy</a><a href="#">Newsy</a></nav></header>
+<div class="hero grid">
+ <p class="lab" style="grid-column:1/-1">Następna sesja — Trening 1, Melbourne</p>
+ <h1>Grand Prix<br>Australii <span>2027</span></h1>
+ <div class="cd"><div><b data-k="d">0</b><span class="lab">dni</span></div><div><b data-k="h">0</b><span class="lab">godzin</span></div><div><b data-k="m">0</b><span class="lab">minut</span></div><div><b data-k="s">0</b><span class="lab">sekund</span></div></div>
+</div>
+<section class="grid"><h2 class="rv">Podium.<br><span style="color:var(--g)">Abu Zabi 2026</span></h2>
+ <div class="body rv"><div class="pod"><div><b>1</b><span>Lando Norris</span><small>McLaren · 1:26:07,4</small></div><div><b>2</b><span>Oscar Piastri</span><small>McLaren · +2,418</small></div><div><b>3</b><span>Max Verstappen</span><small>Red Bull · +5,902</small></div></div></div></section>
+<section class="grid"><h2 class="rv">Klasyfikacja<br>kierowców</h2><div class="body rv" id="tb"></div></section>
+<section class="grid"><h2 class="rv">Test<br>świateł</h2>
+ <div class="body rv"><div class="lights" id="lights"></div><div class="rt" id="rt">0,000 s</div>
+ <div class="ctl"><button class="btn" id="go">Start</button><span class="msg" id="msg">Spacja lub dotknięcie. Najlepszy: —</span></div></div></section>
+<section class="grid"><h2 class="rv">Kierowca</h2>
+ <div class="body rv drv"><div class="big">4</div><div><p class="lab">McLaren · Wielka Brytania</p><h3 style="font-size:40px;letter-spacing:-.04em;margin:6px 0 18px">Lando Norris</h3>
+ <div class="kv"><div><b>1.</b><span class="lab">MŚ 2026</span></div><div><b>438</b><span class="lab">punktów</span></div><div><b>9</b><span class="lab">zwycięstw</span></div><div><b>11</b><span class="lab">pole position</span></div></div></div></div></section>
+<section class="grid"><h2 class="rv">Tor<br>w 3D</h2><div class="body rv"><canvas id="trk"></canvas><p class="msg">Suzuka · przeciągnij, aby obrócić</p></div></section>
+<footer>Makieta „Monochrome Red” · dane przykładowe · PitWall nie jest powiązany z Formula 1.</footer>
+</div>
+<script>
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const T=new Date('2027-03-05T01:30:00Z');function cd(){let s=Math.max(0,(T-Date.now())/1e3|0);const v={d:s/86400|0,h:s/3600%24|0,m:s/60%60|0,s:s%60};for(const k in v)document.querySelector(`[data-k=${k}]`).textContent=String(v[k]).padStart(2,'0')}cd();setInterval(cd,1000);
+const D=[['Lando Norris','McLaren',438],['Oscar Piastri','McLaren',401],['Max Verstappen','Red Bull',386],['George Russell','Mercedes',297],['Charles Leclerc','Ferrari',254],['Lewis Hamilton','Ferrari',198],['Kimi Antonelli','Mercedes',176],['Alexander Albon','Williams',91]];
+document.getElementById('tb').innerHTML=D.map((d,i)=>`<div class="row"><span class="n">${String(i+1).padStart(2,'0')}</span><span>${d[0]}</span><span class="t">${d[1]}</span><span class="p">${d[2]}</span></div>`).join('');
+const io=new IntersectionObserver(es=>es.forEach(e=>e.isIntersecting&&e.target.classList.add('in')),{threshold:.1});document.querySelectorAll('.rv').forEach(e=>RM?e.classList.add('in'):io.observe(e));
+const L=document.getElementById('lights');for(let i=0;i<5;i++)L.innerHTML+='<div class="lamp"></div>';const lamps=[...L.children],rt=document.getElementById('rt'),msg=document.getElementById('msg');let st=0,t0,tm=[],best=Infinity;
+const fmt=ms=>(ms/1000).toFixed(3).replace('.',',')+' s';
+function clr(){tm.forEach(clearTimeout);tm=[];lamps.forEach(l=>l.classList.remove('on'))}
+function go(){if(st===0){clr();st=1;rt.textContent='—';lamps.forEach((l,i)=>tm.push(setTimeout(()=>l.classList.add('on'),500+i*900)));tm.push(setTimeout(()=>{clr();t0=performance.now();st=2},4600+Math.random()*2400))}
+ else if(st===1){clr();st=0;rt.textContent='Falstart'}else{const ms=performance.now()-t0;st=0;best=Math.min(best,ms);rt.textContent=fmt(ms);msg.textContent='Najlepszy: '+fmt(best)+(ms<220?' · poziom F1':'')}}
+document.getElementById('go').onclick=go;addEventListener('keydown',e=>{if(e.code==='Space'&&document.activeElement.tagName!=='BUTTON'){e.preventDefault();go()}});
+// minimal 3D line track
+const cv=document.getElementById('trk'),c=cv.getContext('2d');let ry=.4,drag=null,t=0;const N=360;
+const pts=[...Array(N)].map((_,i)=>{const a=i/N*Math.PI*2;return[Math.sin(a)*.65,Math.sin(2*a)*.3,Math.abs(a-Math.PI)<.5?.1*Math.cos((a-Math.PI)*Math.PI):0]});
+cv.onpointerdown=e=>{drag=e.clientX;cv.setPointerCapture(e.pointerId)};cv.onpointermove=e=>{if(drag!=null){ry+=(e.clientX-drag)*.01;drag=e.clientX}};cv.onpointerup=()=>drag=null;
+function pr([x,y,z],w,h){const C=Math.cos(ry),S=Math.sin(ry),X=x*C-y*S,Y=x*S+y*C,yy=Y*.54-z,zz=Y*.84+2,k=Math.min(w*1.15,h*1.8)/zz;return[w/2+X*k,h/2+yy*k]}
+function fr(){const d=devicePixelRatio||1,w=cv.clientWidth,h=cv.clientHeight;if(cv.width!==w*d){cv.width=w*d;cv.height=h*d}c.setTransform(d,0,0,d,0,0);c.clearRect(0,0,w,h);
+ c.strokeStyle='#e6e6e6';c.lineWidth=1;c.beginPath();pts.forEach((p,i)=>{const q=pr([p[0],p[1],0],w,h);i?c.lineTo(...q):c.moveTo(...q)});c.closePath();c.stroke();
+ c.strokeStyle='#0a0a0a';c.lineWidth=1.5;c.beginPath();pts.forEach((p,i)=>{const q=pr(p,w,h);i?c.lineTo(...q):c.moveTo(...q)});c.closePath();c.stroke();
+ const q=pr(pts[Math.floor((t*.05%1)*N)],w,h);c.fillStyle='#e10600';c.beginPath();c.arc(...q,5,0,7);c.fill();
+ if(!RM){t+=1/60;if(drag==null)ry+=.002}requestAnimationFrame(fr)}fr();
+</script>
+</body>
+</html>
