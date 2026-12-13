@@ -52,6 +52,7 @@ export default function Layout() {
             <NavLink to={`/${season}/kierowcy`}>Kierowcy</NavLink>
             <NavLink to="/newsy">Newsy</NavLink>
             <NavLink to="/symulacja">Symulacja na żywo</NavLink>
+            <NavLink to="/swiatla">Światła startowe</NavLink>
           </nav>
           <label className="season-picker">
             <span>Sezon</span>
