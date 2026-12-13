@@ -1,3 +1,4 @@
+import { hermite } from './simclock'
 import { findRaceSession, getDriverLaps, getLocations, type OF1Location } from '../api/openf1'
 
 /** Dane z OpenF1 dociągamy kawałkami po 5 minut czasu wyścigu. */
@@ -16,6 +17,8 @@ interface Series {
 
 /** Dalej niż tyle (jednostki OpenF1, ok. dm) od linii toru = aleja serwisowa / garaż – bez przyciągania. */
 const OFF_TRACK = 300
+/** Wynik szukania w pobliżu przyjmujemy, gdy jest tak blisko linii (jednostki OpenF1). */
+const NEAR_OK = 60
 
 /** Linia toru w układzie OpenF1 z długością narastającą – pozwala przesuwać kropki wzdłuż toru. */
 export class TrackPath {
@@ -59,6 +62,47 @@ export class TrackPath {
       }
     }
     return [bestS, Math.sqrt(best)]
+  }
+
+  /**
+   * Jak project, ale szuka tylko w pobliżu odcinka `hint` (poprzednia próbka tego samego bolidu).
+   * Kolejne próbki leżą kilka odcinków dalej, więc to zamiast pełnego przeszukania toru
+   * (tysiące razy szybciej przy wczytywaniu paczek pozycji). Gdy wynik jest daleko od linii –
+   * pełne przeszukanie. Zwraca [położenie, odległość, odcinek].
+   */
+  projectNear(px: number, py: number, hint: number, window = 12): [number, number, number] {
+    const n = this.x.length
+    if (hint >= 0 && n > window * 2) {
+      const r = this.scan(px, py, hint - window, hint + window)
+      if (r[1] < NEAR_OK) return r
+    }
+    return this.scan(px, py, 0, n - 1)
+  }
+
+  private scan(px: number, py: number, from: number, to: number): [number, number, number] {
+    const n = this.x.length
+    let best = Infinity
+    let bestS = 0
+    let bestI = 0
+    for (let q = from; q <= to; q++) {
+      const i = ((q % n) + n) % n
+      const j = (i + 1) % n
+      const ax = this.x[i]
+      const ay = this.y[i]
+      const dx = this.x[j] - ax
+      const dy = this.y[j] - ay
+      const l2 = dx * dx + dy * dy || 1
+      const k = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / l2))
+      const qx = ax + dx * k - px
+      const qy = ay + dy * k - py
+      const d2 = qx * qx + qy * qy
+      if (d2 < best) {
+        best = d2
+        bestS = this.cum[i] + (this.cum[i + 1] - this.cum[i]) * k
+        bestI = i
+      }
+    }
+    return [bestS, Math.sqrt(best), bestI]
   }
 
   /** Punkt na torze w danym położeniu (z zawinięciem okrążenia). */
@@ -128,6 +172,8 @@ export class LivePositions {
     const i = this.chunkIndex(ms)
     this.load(i)
     this.load(i + 1)
+    // przy szybkim odtwarzaniu paczka mija w kilka sekund – zawczasu bierzemy też następną
+    if (ms - this.startMs - i * CHUNK_MS > CHUNK_MS / 2) this.load(i + 2)
   }
 
   isLoaded(ms: number) {
@@ -173,16 +219,20 @@ export class LivePositions {
     const last = s.t.length - 1
     let a: [Series, number]
     let b: [Series, number]
+    let ca = i
+    let cb = i
     if (ms <= s.t[0]) {
       const prev = this.series(i - 1, driverNumber)
       if (!prev?.t.length) return this.sample(s, 0)
       a = [prev, prev.t.length - 1]
       b = [s, 0]
+      ca = i - 1
     } else if (ms >= s.t[last]) {
       const next = this.series(i + 1, driverNumber)
       if (!next?.t.length) return this.sample(s, last)
       a = [s, last]
       b = [next, 0]
+      cb = i + 1
     } else {
       let lo = 0
       let hi = last
@@ -202,7 +252,25 @@ export class LivePositions {
     const k = (ms - sa.t[ia]) / (span || 1)
     const tr = this.track
     if (tr && sa.s && sb.s && sa.off![ia] < OFF_TRACK && sb.off![ib] < OFF_TRACK) {
-      const at = sa.s[ia] + tr.delta(sa.s[ia], sb.s[ib]) * k
+      // gładko (Hermite) po linii toru: prędkość nie skacze co próbkę (~3,7 Hz)
+      const t1 = sa.t[ia]
+      const t2 = sb.t[ib]
+      const p2 = tr.delta(sa.s[ia], sb.s[ib])
+      let p0 = -p2
+      let t0 = t1 - span
+      let p3 = 2 * p2
+      let t3 = t2 + span
+      const before = this.neighbor(sa, ia, -1, driverNumber, ca)
+      if (before && t1 - before[0].t[before[1]] > 0 && t1 - before[0].t[before[1]] < 8000 && before[0].off![before[1]] < OFF_TRACK) {
+        p0 = tr.delta(sa.s[ia], before[0].s![before[1]])
+        t0 = before[0].t[before[1]]
+      }
+      const after = this.neighbor(sb, ib, 1, driverNumber, cb)
+      if (after && after[0].t[after[1]] - t2 > 0 && after[0].t[after[1]] - t2 < 8000 && after[0].off![after[1]] < OFF_TRACK) {
+        p3 = p2 + tr.delta(sb.s[ib], after[0].s![after[1]])
+        t3 = after[0].t[after[1]]
+      }
+      const at = sa.s[ia] + hermite(p0, 0, p2, p3, t0, t1, t2, t3, ms)
       return [...tr.pointAt(at), tr.heightAt(at)]
     }
     return [
@@ -210,6 +278,15 @@ export class LivePositions {
       sa.y[ia] + (sb.y[ib] - sa.y[ia]) * k,
       sa.z[ia] + (sb.z[ib] - sa.z[ia]) * k,
     ]
+  }
+
+  /** Sąsiednia próbka (krok -1 lub +1) serii z paczki `chunk`, także z sąsiedniej paczki. */
+  private neighbor(se: Series, idx: number, step: -1 | 1, driverNumber: number, chunk: number): [Series, number] | null {
+    const j = idx + step
+    if (j >= 0 && j < se.t.length) return [se, j]
+    const other = this.series(chunk + step, driverNumber)
+    if (!other?.t.length || !other.s) return null
+    return [other, step < 0 ? other.t.length - 1 : 0]
   }
 
   private sample(s: Series, i: number): [number, number, number] {
@@ -224,7 +301,7 @@ function group(rows: OF1Location[], track?: TrackPath): Map<number, Series> {
     if (r.x === 0 && r.y === 0) continue // brak sygnału
     let s = m.get(r.driver_number)
     if (!s) m.set(r.driver_number, (s = { t: [], x: [], y: [], z: [] }))
-    s.t.push(new Date(r.date).getTime())
+    s.t.push(Date.parse(r.date))
     s.x.push(r.x)
     s.y.push(r.y)
     s.z.push(r.z ?? 0)
@@ -237,9 +314,16 @@ function group(rows: OF1Location[], track?: TrackPath): Map<number, Series> {
     s.y = idx.map((i) => s.y[i])
     s.z = idx.map((i) => s.z[i])
     if (track) {
-      const proj = s.x.map((x, i) => track.project(x, s.y[i]))
-      s.s = proj.map((p) => p[0])
-      s.off = proj.map((p) => p[1])
+      const n = s.x.length
+      s.s = new Array<number>(n)
+      s.off = new Array<number>(n)
+      let hint = -1
+      for (let i = 0; i < n; i++) {
+        const [at, off, seg] = track.projectNear(s.x[i], s.y[i], hint)
+        s.s[i] = at
+        s.off[i] = off
+        hint = off < OFF_TRACK ? seg : -1
+      }
     }
   }
   return m

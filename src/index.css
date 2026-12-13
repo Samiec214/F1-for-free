@@ -224,6 +224,11 @@ table.results { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
 .recent a:hover { color: var(--accent-2); }
 
 /* ---------- replay ---------- */
+/* Symulacja: bez backdrop-filter. Rozmycie tła pod kartami/paskami jest tu prawie niewidoczne (tło jest
+   ciemne i jednolite), a każda klatka 3D/mapy zmusza przeglądarkę do ponownego rozmycia – to zjadało ~połowę
+   czasu klatki. Tła lekko mniej przezroczyste, żeby wygląd się nie zmienił. */
+.app:has(.replay) .topbar { backdrop-filter: none; background: rgba(4, 7, 12, 0.9); }
+.replay .card, .replay .controls { backdrop-filter: none; }
 .controls { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; position: sticky; top: 64px; z-index: 20; backdrop-filter: blur(10px); background: rgba(21,22,28,0.9); }
 .controls .play { min-width: 130px; justify-content: center; }
 .scrub { flex: 1; min-width: 220px; }
