@@ -395,7 +395,7 @@ function PositionChart({ model, lap }: { model: ReplayModel; lap: number }) {
           labelFormatter={(l) => `Okrążenie ${l}`}
           itemSorter={(i) => Number(i.value)}
         />
-        <ReferenceLine x={lap} stroke="#e10600" strokeDasharray="4 4" />
+        <ReferenceLine x={lap} stroke="#4ff0ff" strokeDasharray="4 4" />
         {model.drivers.map((d) => (
           <Line key={d.id} dataKey={d.id} name={d.code} stroke={d.color} strokeWidth={1.8} dot={false} isAnimationActive={false} connectNulls={false} />
         ))}

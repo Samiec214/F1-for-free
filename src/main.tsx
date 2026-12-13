@@ -1,6 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
+import './hud.css'
 import App from './App.tsx'
 
 // Po nowej publikacji stara karta może prosić o pliki, których już nie ma (nowe nazwy po buildzie).
