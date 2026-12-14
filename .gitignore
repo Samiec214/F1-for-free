@@ -28,3 +28,9 @@ public/data/
 # sekrety lokalne Workera (wrangler dev)
 .dev.vars
 .wrangler
+
+# pliki z sekretami (wzory .env.example / .env.sample zostają w repo)
+.env
+.env.*
+!.env.example
+!.env.sample
