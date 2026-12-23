@@ -309,4 +309,92 @@ describe('serwer powiadomień (Worker)', () => {
     expect(total).toBe(35)
     expect(new Set(net.bodies).size).toBe(35)
   })
+
+  // --- postęp wysyłki odporny na usuwanie i dopisywanie subskrypcji między uruchomieniami ---
+  async function many(env: Env, n: number, from = 300) {
+    const subs = []
+    for (let i = 0; i < n; i++) {
+      const s = await browserSub(from + i)
+      const rec = { sub: s, kinds: ['race'], tz: 'UTC', site: 'https://x/' }
+      await env.PUSH.put(await subKey(s.endpoint), JSON.stringify(rec), { metadata: rec })
+      subs.push(s)
+    }
+    return subs
+  }
+  function countingNet(gone: Set<string>) {
+    const hits = new Map<string, number>()
+    const f = (async (url: string) => {
+      hits.set(String(url), (hits.get(String(url)) ?? 0) + 1)
+      return new Response(null, { status: gone.has(String(url)) ? 410 : 201 })
+    }) as unknown as typeof fetch
+    return { f, hits }
+  }
+
+  it('wygasłe subskrypcje w pierwszej paczce nie powodują pominięcia innych (każdy dokładnie raz)', async () => {
+    const env = withAssets(await makeEnv(), { current: pub('g1', [sess()]) })
+    const subs = await many(env, 25)
+    // wygasłe = pierwsze klucze w kolejności listy KV (trafią do pierwszej paczki)
+    const keyed = await Promise.all(subs.map(async (s) => ({ s, k: await subKey(s.endpoint) })))
+    keyed.sort((a, b) => (a.k < b.k ? -1 : 1))
+    const gone = new Set(keyed.slice(0, 4).map((x) => x.s.endpoint))
+    const net = countingNet(gone)
+    await runCron(env, RACE - 60 * 60e3, net.f)
+    for (let m = 0; m < 6; m++) await runCron(env, RACE - (15 - m) * 60e3, net.f)
+    for (const { s } of keyed) expect(net.hits.get(s.endpoint) ?? 0, s.endpoint).toBe(1)
+  })
+
+  it('wypisanie i nowy zapis między uruchomieniami: nikt pominięty, bez dubli', async () => {
+    const env = withAssets(await makeEnv(), { current: pub('g1', [sess()]) })
+    const subs = await many(env, 25)
+    const keyed = await Promise.all(subs.map(async (s) => ({ s, k: await subKey(s.endpoint) })))
+    keyed.sort((a, b) => (a.k < b.k ? -1 : 1))
+    const net = countingNet(new Set())
+    await runCron(env, RACE - 60 * 60e3, net.f)
+    await runCron(env, RACE - 15 * 60e3, net.f) // pierwsza paczka
+    const served = keyed.filter(({ s }) => net.hits.has(s.endpoint))
+    expect(served.length).toBe(BATCH)
+    // dwie osoby z pierwszej paczki się wypisują, jedna z nich zapisuje się ponownie
+    await handleApi(post('unsubscribe', { endpoint: served[0].s.endpoint }), env)
+    await handleApi(post('unsubscribe', { endpoint: served[1].s.endpoint }), env)
+    await handleApi(post('subscribe', { subscription: served[1].s, kinds: ['race'] }), env)
+    for (let m = 1; m < 6; m++) await runCron(env, RACE - (15 - m) * 60e3, net.f)
+    for (const { s } of keyed) expect(net.hits.get(s.endpoint) ?? 0, s.endpoint).toBe(1)
+  })
+
+  it('kilka zadań naraz i błąd sieci: każde zadanie wznawia od swojego miejsca', async () => {
+    const quali = sess({ id: '2027-albert_park-quali', kind: 'quali', start: RACE })
+    const env = withAssets(await makeEnv(), { current: pub('g1', [sess(), quali]) })
+    const subs = []
+    for (let i = 0; i < 14; i++) {
+      const s = await browserSub(500 + i)
+      const rec = { sub: s, kinds: ['race', 'quali'], tz: 'UTC', site: 'https://x/' }
+      await env.PUSH.put(await subKey(s.endpoint), JSON.stringify(rec), { metadata: rec })
+      subs.push(s)
+    }
+    const hits = new Map<string, number>()
+    let fail = 3
+    const f = (async (url: string) => {
+      if (fail-- > 0) throw new Error('sieć')
+      hits.set(String(url), (hits.get(String(url)) ?? 0) + 1)
+      return new Response(null, { status: 201 })
+    }) as unknown as typeof fetch
+    await runCron(env, RACE - 60 * 60e3, f)
+    for (let m = 0; m < 6; m++) await runCron(env, RACE - (15 - m) * 60e3, f)
+    // 2 zadania × 14 osób; 3 wysyłki padły (bez ponawiania – najwyżej raz), reszta dokładnie raz
+    const total = [...hits.values()].reduce((a, b) => a + b, 0)
+    expect(total).toBe(28 - 3)
+    expect(Math.max(...hits.values())).toBe(2)
+  })
+
+  it('granica stron listy KV (małe strony) i usunięcia po drodze: każdy dokładnie raz', async () => {
+    const env = withAssets(await makeEnv(), { current: pub('g1', [sess()]) })
+    const subs = await many(env, 23, 700)
+    const kv = env.PUSH
+    env.PUSH = { get: (k) => kv.get(k), put: (k, v, o) => kv.put(k, v, o), delete: (k) => kv.delete(k), list: (o) => kv.list({ ...o, limit: 7 }) } as KV
+    const gone = new Set([subs[0].endpoint, subs[5].endpoint, subs[12].endpoint])
+    const net = countingNet(gone)
+    await runCron(env, RACE - 60 * 60e3, net.f)
+    for (let m = 0; m < 6; m++) await runCron(env, RACE - (15 - m) * 60e3, net.f)
+    for (const s of subs) expect(net.hits.get(s.endpoint) ?? 0).toBe(1)
+  })
 })

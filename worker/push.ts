@@ -234,8 +234,9 @@ export async function handleApi(req: Request, env: Env, fetcher: typeof fetch = 
 
 // --- harmonogram ---
 // Główne źródło: data/push-sessions.json z tej samej publikacji co strona (godziny uzgodnione
-// z F1DB, Jolpica i sportstimes – scripts/schedule_sources.py). Publikacja odświeża dane co 20 min
-// w weekendy wyścigowe, więc zmiana godziny dociera do Workera najpóźniej z kolejną publikacją.
+// z F1DB, Jolpica i sportstimes – scripts/schedule_sources.py). Zmiana godziny dociera do Workera
+// z kolejną publikacją. Harmonogram w deploy.yml zakłada 20 min, ale crony GitHuba się spóźniają:
+// zmierzone w grudniu 2026 odstępy w weekendy to średnio 45–130 min, a w dniu wyścigu nawet do 6 h.
 // Gdy pliku nie ma (np. lokalnie), przypomnienia liczymy z Jolpica, ale tylko na podstawie takich
 // danych NIE wykrywamy zmian ani odwołań (inne identyfikatory torów = ryzyko fałszywych alarmów).
 
@@ -317,9 +318,8 @@ export interface Job {
   s: PushSession
   lead?: Lead
   old?: number
-  /** pozycja na liście subskrypcji: kursor strony KV i przesunięcie w stronie */
-  cursor?: string
-  off?: number
+  /** nazwa ostatniego obsłużonego klucza subskrypcji (wznawiamy od następnego) */
+  after?: string
   /** po tym czasie zadanie traci sens i jest usuwane */
   until: number
 }
@@ -473,16 +473,26 @@ export async function runCron(env: Env, now = Date.now(), fetcher: typeof fetch 
     saved = txt
   }
 
+  // wygasłe subskrypcje usuwamy dopiero po przejściu list, żeby usunięcie nie przesuwało stron KV w trakcie
+  const gone: string[] = []
   for (const job of [...st.jobs]) {
+    // Postęp = nazwa ostatniego obsłużonego klucza (lista KV jest posortowana po nazwie). Wznawiamy od
+    // pierwszego klucza większego od niej – usunięcia, wypisania i nowe zapisy między uruchomieniami
+    // nie przesuwają nikogo. Kursorów KV nie zapisujemy (w obrębie jednego uruchomienia przechodzimy
+    // strony od początku). Opóźniona spójność KV: usunięty klucz może się jeszcze pojawić (wysyłka
+    // dostanie 410 – bez szkody), nowy może się jeszcze nie pojawić (dostanie następne powiadomienia).
+    let cursor: string | undefined
+    let finished = false
     while (pushes > 0 && sub > 4) {
-      const page = await env.PUSH.list<Stored>({ prefix: 's:', limit: 1000, cursor: job.cursor })
+      const page = await env.PUSH.list<Stored>({ prefix: 's:', limit: 1000, cursor })
       sub--
-      // wybieramy porcję: tyle, ile zmieści się w limicie wysyłek i subrequestów (wysyłka + ew. usunięcie)
+      const keys = job.after ? page.keys.filter((k) => k.name > job.after!) : page.keys
       const take: { name: string; rec: Stored }[] = []
-      let i = job.off ?? 0
-      for (; i < page.keys.length; i++) {
+      let i = 0
+      for (; i < keys.length; i++) {
+        // porcja mieści się w limicie wysyłek i subrequestów (wysyłka + ew. usunięcie)
         if (take.length >= pushes || sub - 2 * (take.length + 1) < 3) break
-        const k = page.keys[i]
+        const k = keys[i]
         let rec = k.metadata
         if (!rec?.sub) {
           if (sub - 2 * take.length < 5) break
@@ -492,42 +502,37 @@ export async function runCron(env: Env, now = Date.now(), fetcher: typeof fetch 
         }
         if (rec && wants(rec, job)) take.push({ name: k.name, rec })
       }
-      const finished = i >= page.keys.length && (page.list_complete || !page.cursor)
-      if (finished) {
+      if (i > 0) job.after = keys[i - 1].name
+      const pageDone = i >= keys.length
+      const last = pageDone && (page.list_complete || !page.cursor)
+      if (last) {
+        finished = true
         st.jobs = st.jobs.filter((j) => j !== job)
-      } else if (i >= page.keys.length) {
-        job.cursor = page.cursor
-        job.off = 0
-      } else {
-        job.off = i
       }
+      // zapis postępu PRZED wysyłką: przerwanie w trakcie = najwyżej brak powiadomienia, nigdy dubel
       await save()
       for (const { name, rec } of take) {
         const msg = messageFor(job, rec, now)
         msg.url = `${rec.site}${msg.url}`
+        sub--
+        pushes--
         try {
-          const ttl = Math.max(60, Math.round((Math.max(job.s.start, now + 3600_000) - now) / 1000))
-          const r = await sendPush(rec.sub, JSON.stringify(msg), v, { ttl: job.type === 'remind' ? Math.max(60, Math.round((job.s.start - now) / 1000)) : ttl, topic: `${job.type[0]}${job.s.id}` }, fetcher)
-          sub--
-          pushes--
-          if (r.gone) {
-            await env.PUSH.delete(name)
-            sub--
-          } else if (r.status < 300) sent++
+          const ttl = job.type === 'remind' ? job.s.start - now : Math.max(job.s.start, now + 3600_000) - now
+          const r = await sendPush(rec.sub, JSON.stringify(msg), v, { ttl: Math.max(60, Math.round(ttl / 1000)), topic: `${job.type[0]}${job.s.id}` }, fetcher)
+          if (r.gone) gone.push(name)
+          else if (r.status < 300) sent++
         } catch {
-          sub--
-          pushes--
+          /* błąd sieci: bez ponawiania (postęp już zapisany) – jedna zła wysyłka nie zatrzymuje reszty */
         }
       }
-      if (finished) {
-        if (job.type === 'remind' && job.lead === LEAD_MIN) done.push(job.s.id)
-        break
-      }
-      if (!take.length && i >= page.keys.length) continue
-      if (pushes <= 0 || sub <= 4) break
+      if (last) break
+      if (!pageDone) break // limit w środku strony – dokończymy w kolejnym uruchomieniu
+      cursor = page.cursor
     }
+    if (finished && job.type === 'remind' && job.lead === LEAD_MIN) done.push(job.s.id)
     if (pushes <= 0 || sub <= 4) break
   }
+  for (const name of new Set(gone)) await env.PUSH.delete(name)
   await save()
   return { sent, sessions: done }
 }

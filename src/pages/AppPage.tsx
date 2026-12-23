@@ -223,7 +223,8 @@ export default function AppPage() {
           <p className="muted small">
             Godzina w powiadomieniu jest w Twojej strefie czasowej. Kliknięcie otwiera program weekendu. Gdy godzina wybranej sesji
             się zmieni albo sesja zostanie odwołana (w ciągu najbliższych 14 dni), dostaniesz osobne powiadomienie – także jeśli
-            przypomnienie już przyszło. Wyłączyć możesz tutaj albo w ustawieniach przeglądarki.
+            przypomnienie już przyszło. Dane odświeżamy zwykle co 1–2 godziny, więc taka wiadomość może przyjść
+            z opóźnieniem nawet kilku godzin – nagłych zmian w ostatniej chwili możemy nie zdążyć przekazać. Wyłączyć możesz tutaj albo w ustawieniach przeglądarki.
           </p>
           <details className="muted small app-privacy">
             <summary>Co zapisujemy?</summary>
