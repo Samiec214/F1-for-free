@@ -59,7 +59,7 @@ describe('ekrany aplikacji (dane testowe)', () => {
   it('Symulacja: wieża czasowa z 20 kierowcami i przyciskiem startu', async () => {
     await open('#/symulacja/2025/5')
     expect(await screen.findByText('Klasyfikacja na żywo', {}, T)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Start/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Start' })).toBeInTheDocument()
     expect(document.querySelectorAll('.tower-row')).toHaveLength(20)
     // prawdziwa mapa Monako zamiast schematu
     expect(document.querySelector('svg.track.real .track-surface')).not.toBeNull()

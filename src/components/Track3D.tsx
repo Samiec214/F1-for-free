@@ -28,6 +28,14 @@ import type { P3, Scene3DSource } from '../lib/scene3d'
 
 export type CameraMode = 'heli' | 'chase' | 'tv'
 
+/** Dodatki rysowane w 3D, czytane w każdej klatce (zmiana nie przebudowuje sceny). */
+export interface SimExtras {
+  /** przybliżone położenie samochodu bezpieczeństwa w chwili t albo null */
+  scAt?: (t: number) => P3 | null
+  /** strefy DRS jako linie w układzie mapy */
+  drsZones?: P3[][]
+}
+
 export interface Track3DProps {
   model: ReplayModel
   source: Scene3DSource
@@ -39,6 +47,7 @@ export interface Track3DProps {
   raceName: string
   playing: boolean
   onPlay: () => void
+  extras?: RefObject<SimExtras>
 }
 
 const SHOT_LABEL: Record<Shot['kind'], string> = {
@@ -200,7 +209,7 @@ interface Recording {
 }
 
 export default function Track3D(props: Track3DProps) {
-  const { model, source, tRef, live } = props
+  const { model, source, tRef, live, extras } = props
   const wrap = useRef<HTMLDivElement>(null)
   const [cam, setCam] = useState<CameraMode>('tv')
   const [follow, setFollow] = useState<string>('')
@@ -358,6 +367,28 @@ export default function Track3D(props: Track3DProps) {
       cars.set(d.id, { g, d, head: new THREE.Vector3(0, 0, 1), label, stem, tick })
     }
 
+    // samochód bezpieczeństwa (pozycja przybliżona – OpenF1 jej nie podaje)
+    const sc = new THREE.Group()
+    const scBody = new THREE.Mesh(carGeo, mat(new THREE.MeshBasicMaterial({ color: '#ffb020' })))
+    scBody.position.y = W * 0.15
+    sc.add(scBody)
+    const scTex = labelTexture('SC ≈', '#ffb020')
+    disposables.push(scTex)
+    const scLabel = new THREE.Sprite(mat(new THREE.SpriteMaterial({ map: scTex, depthTest: false, transparent: true, sizeAttenuation: false })))
+    scLabel.scale.set(0.075, 0.028, 1)
+    scLabel.center.set(0.5, -0.4)
+    scLabel.position.y = W * 0.5
+    scLabel.renderOrder = 10
+    sc.add(scLabel)
+    sc.visible = false
+    add(sc)
+    const scHead = new THREE.Vector3(0, 0, 1)
+
+    // strefy DRS – budowane, gdy dane dotrą
+    let drsDrawn: P3[][] | undefined
+    const drsGroup = add(new THREE.Group())
+    const drsMat = mat(new THREE.MeshBasicMaterial({ color: '#3bff7a', transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false }))
+
     // ślad za liderem
     const trailPos = new Float32Array(TRAIL_N * 2 * 3)
     const trailCol = new Float32Array(TRAIL_N * 2 * 3)
@@ -455,6 +486,30 @@ export default function Track3D(props: Track3DProps) {
       }
       const state = stateAt(model, t)
       const order = new Map(state.map((c, i) => [c.d.id, i]))
+
+      const ex = extras?.current
+      if (ex?.drsZones !== drsDrawn) {
+        drsDrawn = ex?.drsZones
+        for (const m of [...drsGroup.children]) {
+          drsGroup.remove(m)
+          ;(m as THREE.Mesh).geometry.dispose()
+        }
+        for (const z of drsDrawn ?? []) {
+          if (z.length < 2) continue
+          drsGroup.add(new THREE.Mesh(ribbon(z.map((p) => v(p)), W * 0.3, 0, false, 0.25), drsMat))
+        }
+      }
+      const scp = ex?.scAt?.(t)
+      if (scp) {
+        v(scp, tmp)
+        if (sc.visible) {
+          tmp2.subVectors(tmp, sc.position)
+          if (tmp2.lengthSq() > 1e-4 && tmp2.length() < span * 0.2) scHead.lerp(tmp2.normalize(), 1 - Math.exp(-10 * dt))
+        }
+        sc.position.copy(tmp)
+        scBody.rotation.y = Math.atan2(scHead.x, scHead.z)
+        sc.visible = true
+      } else sc.visible = false
 
       // bolidy
       for (const car of cars.values()) {
@@ -653,12 +708,13 @@ export default function Track3D(props: Track3DProps) {
       ro.disconnect()
       controls.dispose()
       if (recording.current?.rec.state === 'recording') recording.current.rec.stop()
+      for (const m of drsGroup.children) (m as THREE.Mesh).geometry.dispose()
       for (const d of disposables) d.dispose()
       renderer.dispose()
       renderer.domElement.remove()
       api.current = null
     }
-  }, [model, source, live, tRef])
+  }, [model, source, live, tRef, extras])
 
   // odliczanie i automatyczny stop nagrania
   useEffect(() => {

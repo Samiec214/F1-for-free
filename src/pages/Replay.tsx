@@ -1,13 +1,13 @@
 import { Suspense, lazy, memo, useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { getLaps, getPitStops, getRaceResults, getSchedule } from '../api/f1'
+import { getConstructorStandingsAt, getDriverStandings, getLaps, getPitStops, getRaceResults, getSchedule, getSprint } from '../api/f1'
 import { Empty, ErrorBox, Flag, Loader, PageHeader } from '../components/ui'
 import { useAsync } from '../hooks/useAsync'
 import { fmtLap, raceDate, weekendRange } from '../lib/format'
-import { OPENF1_FIRST_SEASON, getRaceControl } from '../api/openf1'
+import { OPENF1_FIRST_SEASON, getRaceControl, getStints, type OF1Stint } from '../api/openf1'
 import { freshBundle } from '../api/fresh'
-import type { Lap, PitStop } from '../api/types'
+import type { Lap, PitStop, Race } from '../api/types'
 import { of1Color } from '../lib/of1race'
 import { findCircuit, pointAt, type TrackGeometry } from '../lib/circuits'
 import { setupLive, type LiveSetup } from '../lib/livepos'
@@ -15,9 +15,12 @@ import { buildReplay, stateAt, type ReplayModel } from '../lib/replay'
 import { teamColor } from '../lib/teams'
 import { useCurrentSeason } from '../season'
 import { raceNamePl, raceShortPl } from '../lib/pl'
-import { neutralAt, neutralWindows } from '../lib/strategy'
+import { compoundInfo, neutralAt, neutralWindows, type NeutralWindow } from '../lib/strategy'
+import { compoundAt, fastestLapBonus, liveChampionship, racePointsNow, safetyCarPoint, seasonHasDrs, stintIndex, zonePoints, type ChampInput } from '../lib/simextras'
+import { CarTelemetry, loadDrsZones } from '../lib/simdata'
+import type { SimExtras } from '../components/Track3D'
 import { canRun3D, youtubeHighlightsUrl } from '../lib/broadcast'
-import { liveSource, mapSource, ovalSource } from '../lib/scene3d'
+import { liveSource, mapSource, ovalSource, type P3 } from '../lib/scene3d'
 import { UI_INTERVAL_MS, advanceClock } from '../lib/simclock'
 
 // three.js trafia do osobnego chunku – ładowany dopiero, gdy ktoś włączy widok 3D
@@ -193,14 +196,245 @@ const NEUTRAL_LABEL = { SC: 'SAFETY CAR', VSC: 'WIRTUALNY SAFETY CAR', RED: 'CZE
 const TRAIL_STEPS = 6
 const TRAIL_MS = 600
 
-function LiveTrack({ model, t, setup }: { model: ReplayModel; t: number; setup: LiveSetup }) {
+interface RaceExtras {
+  /** okresy SC / VSC / czerwonej flagi (OpenF1, od 2023) */
+  windows: NeutralWindow[]
+  /** strefy DRS – położenie wzdłuż linii toru (puste: brak danych albo sezon bez DRS) */
+  zones: [number, number][]
+  /** opony wg numeru kierowcy (null: brak danych) */
+  stints: Map<number, OF1Stint[]> | null
+  selected: string | null
+}
+
+/** Komunikaty sędziów, opony i strefy DRS – raz na wyścig, tylko gdy OpenF1 ma ten wyścig. */
+function useRaceExtras(season: string, raceDate: string | undefined, model: ReplayModel | null, liveState: LiveState) {
+  const setup = liveState.status === 'ready' ? liveState.setup : null
+  const key = setup?.live.sessionKey
+  const rc = useAsync(() => (key ? getRaceControl(key) : Promise.resolve(null)), [key])
+  const st = useAsync(() => (key ? getStints(key) : Promise.resolve(null)), [key])
+  const [zoneState, setZones] = useState<{ setup: LiveSetup; zones: [number, number][] } | null>(null)
+  const zones = useMemo(() => (zoneState && zoneState.setup === setup ? zoneState.zones : []), [zoneState, setup])
+  useEffect(() => {
+    const track = setup?.live.track
+    const pole = model?.drivers.find((d) => d.grid === 1)
+    if (!setup || !track || !raceDate || !pole || !seasonHasDrs(season)) return
+    let alive = true
+    // po pierwszej paczce pozycji – żeby strefy nie opóźniały startu ruchu bolidów
+    const go = () => {
+      off()
+      loadDrsZones(season, raceDate, pole.number, track).then(
+        (z) => alive && setZones({ setup, zones: z }),
+        () => {},
+      )
+    }
+    const off = setup.live.onChange(go)
+    return () => {
+      alive = false
+      off()
+    }
+  }, [setup, season, raceDate, model])
+  const windows = useMemo(() => (rc.data ? neutralWindows(rc.data) : []), [rc.data])
+  const stints = useMemo(() => (st.data?.length ? stintIndex(st.data) : null), [st.data])
+  return useMemo(() => ({ windows, zones, stints }), [windows, zones, stints])
+}
+
+/** Telemetria wybranego kierowcy z OpenF1 – pobierana dopiero po wybraniu kierowcy. */
+function useTelemetry(season: string, setup: LiveSetup | null, driverNumber: number | undefined) {
+  const tel = useMemo(
+    () => (setup && driverNumber ? new CarTelemetry(setup.live.sessionKey, driverNumber, setup.live.startMs, season) : null),
+    [setup, driverNumber, season],
+  )
+  const [, bump] = useState(0)
+  useEffect(() => {
+    if (!tel) return
+    const off = tel.onChange(() => bump((n) => n + 1))
+    return () => {
+      off()
+    }
+  }, [tel])
+  return tel
+}
+
+function Bar({ v, kind }: { v: number; kind: 'gas' | 'brake' }) {
+  return (
+    <span className={`tel-bar ${kind}`} aria-hidden>
+      <i style={{ width: `${Math.round(v)}%` }} />
+    </span>
+  )
+}
+
+function TelemetryPanel({ model, t, selected, setup, tel, onClose }: {
+  model: ReplayModel
+  t: number
+  selected: string
+  setup: LiveSetup | null
+  tel: CarTelemetry | null
+  onClose: () => void
+}) {
+  const d = model.drivers.find((x) => x.id === selected)
+  const ms = setup ? setup.live.startMs + t * 1000 : 0
+  useEffect(() => {
+    if (tel && t > 0) tel.ensure(ms)
+  }, [tel, Math.floor(ms / 30000)]) // eslint-disable-line react-hooks/exhaustive-deps
+  if (!d) return null
+  const s = tel && t > 0 ? tel.at(ms) : null
+  const status = tel ? tel.status(ms) : 'idle'
+  return (
+    <section className="card telemetry-card" style={{ ['--team' as string]: d.color }}>
+      <div className="card-head">
+        <h2>
+          <span className="tel-dot" /> {d.code} · dane bolidu
+        </h2>
+        <button className="btn small" onClick={onClose} aria-label="Zamknij dane bolidu">
+          ✕
+        </button>
+      </div>
+      {!setup ? (
+        <p className="muted small">Brak telemetrii dla tego wyścigu – OpenF1 ma dane od sezonu {OPENF1_FIRST_SEASON}.</p>
+      ) : t <= 0 ? (
+        <p className="muted small">Telemetria pojawi się po starcie.</p>
+      ) : !s ? (
+        <p className="muted small">
+          {status === 'loading' || status === 'idle'
+            ? 'Wczytuję telemetrię z OpenF1…'
+            : status === 'error'
+              ? 'Nie udało się pobrać telemetrii (limit zapytań OpenF1?). Spróbuj za chwilę.'
+              : 'Brak danych w tej chwili wyścigu.'}
+        </p>
+      ) : (
+        <div className="tel-grid">
+          <div className="tel-big">
+            <b className="mono">{s.speed}</b>
+            <span className="muted small">km/h</span>
+          </div>
+          <div className="tel-big">
+            <b className="mono">{s.gear === 0 ? 'N' : s.gear}</b>
+            <span className="muted small">bieg</span>
+          </div>
+          {s.drs && (
+            <div className={`tel-drs ${s.drs}`}>
+              DRS <b>{s.drs === 'open' ? 'otwarty' : s.drs === 'eligible' ? 'gotowy' : 'zamknięty'}</b>
+            </div>
+          )}
+          <div className="tel-row">
+            <span className="small">Gaz</span>
+            <Bar v={s.throttle} kind="gas" />
+            <span className="mono small">{Math.round(s.throttle)}%</span>
+          </div>
+          <div className="tel-row">
+            <span className="small">Hamulec</span>
+            <Bar v={s.brake > 0 ? 100 : 0} kind="brake" />
+            <span className="mono small">{s.brake > 0 ? 'wciśnięty' : '–'}</span>
+          </div>
+        </div>
+      )}
+      {setup && <p className="muted small tel-src">Telemetria z OpenF1 (ok. 4 próbki/s)</p>}
+    </section>
+  )
+}
+
+/** Klasyfikacja przed weekendem + sprint – podstawa do liczenia punktów w trakcie odtwarzania. */
+function useChampInput(season: string, round: string, race: Race | undefined) {
+  return useAsync(async (): Promise<ChampInput | null> => {
+    if (!race?.Results?.length) return null
+    const prev = String(Number(round) - 1)
+    const [drv, cons, sprint] = await Promise.all([
+      prev !== '0' ? getDriverStandings(season, prev).then((l) => l?.DriverStandings ?? null) : Promise.resolve([]),
+      prev !== '0' ? getConstructorStandingsAt(season, prev) : Promise.resolve([]),
+      Number(season) >= 2021 ? getSprint(season, round).catch(() => null) : Promise.resolve(null),
+    ])
+    // bez klasyfikacji po poprzedniej rundzie nie pokazujemy zmyślonej tabeli
+    if (drv == null || (prev !== '0' && !drv.length)) return null
+    return { season, drivers: drv, constructors: cons, sprint: sprint?.SprintResults ?? [], race: race.Results }
+  }, [season, round, race])
+}
+
+const Championship = memo(function Championship({ model, t, input }: { model: ReplayModel; t: number; input: ChampInput }) {
+  const [tab, setTab] = useState<'drivers' | 'teams'>('drivers')
+  const [all, setAll] = useState(false)
+  const cars = stateAt(model, t)
+  const final = t >= model.duration
+  const started = t > 0
+  // kolejność w wyścigu wg identyfikatorów z wyników (mogą się różnić od Jolpica – dopasowanie po numerze)
+  const byNumber = new Map(input.race.map((r) => [Number(r.number), r.Driver.driverId]))
+  const order = started ? cars.filter((c) => !c.out).map((c) => byNumber.get(c.d.number) ?? c.d.id) : []
+  let fastest: string | null = null
+  let best = Infinity
+  for (const c of cars) {
+    for (let k = 1; k <= c.lap; k++) {
+      const lt = c.d.lapTimes[k]
+      if (lt != null && lt < best) {
+        best = lt
+        fastest = byNumber.get(c.d.number) ?? c.d.id
+      }
+    }
+  }
+  const pts = racePointsNow(input, order, fastest, final)
+  const { drivers, constructors } = liveChampionship(input, pts, colorOf)
+  const rows = tab === 'drivers' ? drivers : constructors
+  const shown = all ? rows : rows.slice(0, 10)
+  return (
+    <section className="card champ-card">
+      <div className="card-head">
+        <h2>Mistrzostwa na żywo</h2>
+        <div className="seg" role="group" aria-label="Klasyfikacja">
+          <button className={tab === 'drivers' ? 'active' : ''} aria-pressed={tab === 'drivers'} onClick={() => setTab('drivers')}>
+            Kierowcy
+          </button>
+          <button className={tab === 'teams' ? 'active' : ''} aria-pressed={tab === 'teams'} onClick={() => setTab('teams')}>
+            Konstruktorzy
+          </button>
+        </div>
+      </div>
+      <ol className="champ-list">
+        {shown.map((r, i) => {
+          const moved = r.before ? r.before - (i + 1) : 0
+          return (
+            <li key={r.id} style={{ ['--team' as string]: r.color }}>
+              <span className="c-pos mono">{i + 1}</span>
+              <span className="t-bar" />
+              <span className="c-name">{r.name}</span>
+              <span className={`c-move small ${moved > 0 ? 'up' : moved < 0 ? 'down' : ''}`}>
+                {moved ? `${moved > 0 ? '▲' : '▼'}${Math.abs(moved)}` : ''}
+              </span>
+              <span className="c-gain mono small">{r.gained ? `+${r.gained}` : ''}</span>
+              <span className="c-pts mono">{r.points}</span>
+            </li>
+          )
+        })}
+      </ol>
+      {rows.length > 10 && (
+        <button className="btn small" onClick={() => setAll((a) => !a)}>
+          {all ? 'Pokaż czołówkę' : `Pokaż wszystkich (${rows.length})`}
+        </button>
+      )}
+      <p className="muted small">
+        {final
+          ? 'Po mecie: oficjalne punkty z wyników wyścigu.'
+          : `Na żywo wg bieżącej kolejności i punktacji sezonu ${input.season}${input.sprint.length ? ' · sprint doliczony' : ''}${
+              fastestLapBonus(input.season) ? ' · +1 za najszybsze okrążenie w TOP 10' : ''
+            }. Ostateczne punkty mogą się różnić (kary po wyścigu).`}
+      </p>
+    </section>
+  )
+})
+
+function LiveTrack({ model, t, setup, extras }: { model: ReplayModel; t: number; setup: LiveSetup; extras: RaceExtras }) {
   const { live, outline } = setup
   const ms = live.startMs + t * 1000
   useEffect(() => live.ensure(ms), [live, Math.floor(ms / 10000)]) // eslint-disable-line react-hooks/exhaustive-deps
-  const rc = useAsync(() => getRaceControl(live.sessionKey), [live.sessionKey])
-  const windows = useMemo(() => (rc.data ? neutralWindows(rc.data) : []), [rc.data])
-  const neutral = neutralAt(windows, ms)
+  const neutral = neutralAt(extras.windows, ms)
   const cars = stateAt(model, t)
+  const zonePaths = useMemo(
+    () =>
+      live.track
+        ? extras.zones.map((z) => zonePoints(live.track!, z).map(([x, y]) => outline.toSvg(x, y)).map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`).join(' '))
+        : [],
+    [extras.zones, live.track, outline],
+  )
+  const scLeader = cars.find((c) => !c.out && !c.done)
+  const scRaw = neutral === 'SC' && live.track && scLeader ? live.positionAt(scLeader.d.number, ms) : null
+  const sc = scRaw ? outline.toSvg(...(safetyCarPoint(live.track!, scRaw).slice(0, 2) as [number, number])) : null
   const leader = cars[0]
   const lapNo = Math.min(model.totalLaps, (leader?.lap ?? 0) + (leader?.done ? 0 : 1))
   const pad = 70
@@ -239,6 +473,9 @@ function LiveTrack({ model, t, setup }: { model: ReplayModel; t: number; setup: 
         {outline.sectors?.map((d, i) => <path key={i} d={d} className={`track-sector s${i + 1}`} />)}
         <path d={outline.d} className="track-surface" />
         <path d={outline.d} className="track-center" />
+        {zonePaths.map((d, i) => (
+          <path key={i} d={d} className="drs-zone" />
+        ))}
         <g transform={`translate(${sx},${sy}) rotate(${ang + 90})`}>
           <rect x={-20} y={-6} width={40} height={12} className="finish-line" />
           <rect x={-20} y={-6} width={10} height={6} className="finish-check" />
@@ -261,7 +498,8 @@ function LiveTrack({ model, t, setup }: { model: ReplayModel; t: number; setup: 
         {shown.map(({ c, idx, trail }) => {
           const [x, y] = trail[0]
           return (
-            <g key={c.d.id} transform={`translate(${x},${y})`} className={`car live${idx === 0 ? ' leader' : ''}`}>
+            <g key={c.d.id} transform={`translate(${x},${y})`} className={`car live${idx === 0 ? ' leader' : ''}${c.d.id === extras.selected ? ' selected' : ''}`}>
+              {c.d.id === extras.selected && <circle r={24} className="sel-ring" />}
               {c.inPit && <circle r={26} className="pit-ring" />}
               <circle r={idx === 0 ? 18 : 14} fill={c.d.color} className="car-dot" />
               <text y={idx === 0 ? -27 : -22} textAnchor="middle" className={`car-label${idx < 3 ? '' : ' minor'}`}>
@@ -270,12 +508,21 @@ function LiveTrack({ model, t, setup }: { model: ReplayModel; t: number; setup: 
             </g>
           )
         })}
+        {sc && (
+          <g transform={`translate(${sc[0]},${sc[1]})`} className="safety-car">
+            <title>Samochód bezpieczeństwa – pozycja przybliżona</title>
+            <rect x={-17} y={-11} width={34} height={22} rx={5} />
+            <text y={5} textAnchor="middle">SC</text>
+          </g>
+        )}
       </svg>
       <div className="track-info">
         <b>{lapNo}</b>
         <span>/ {model.totalLaps} okr.</span>
       </div>
       {neutral && <div className={`neutral-badge ${neutral.toLowerCase()}`}>{NEUTRAL_LABEL[neutral]}</div>}
+      {sc && <div className="sc-note">SC ≈ pozycja przybliżona</div>}
+      {zonePaths.length > 0 && <div className="drs-legend">▬ strefy DRS</div>}
       {outline.sectors && (
         <div className="sector-legend">
           <span className="s1">S1</span>
@@ -376,8 +623,9 @@ function SmoothMap(props: {
   playing: boolean
   setup: LiveSetup | null
   track: TrackGeometry | null
+  extras: RaceExtras
 }) {
-  const { model, tRef, playing, setup, track } = props
+  const { model, tRef, playing, setup, track, extras } = props
   const [ft, setFt] = useState(props.t)
   useEffect(() => {
     if (!playing) return
@@ -390,34 +638,52 @@ function SmoothMap(props: {
     return () => cancelAnimationFrame(raf)
   }, [playing, tRef])
   const t = playing ? ft : props.t
-  return setup ? <LiveTrack model={model} t={t} setup={setup} /> : <Track model={model} t={t} track={track} />
+  return setup ? <LiveTrack model={model} t={t} setup={setup} extras={extras} /> : <Track model={model} t={t} track={track} />
 }
 
-const Tower = memo(function Tower({ model, t }: { model: ReplayModel; t: number }) {
+const Tower = memo(function Tower(props: {
+  model: ReplayModel
+  t: number
+  stints: Map<number, OF1Stint[]> | null
+  selected: string | null
+  onSelect: (id: string | null) => void
+}) {
+  const { model, t, stints, selected, onSelect } = props
   const cars = stateAt(model, t)
   const order = new Map(cars.map((c, i) => [c.d.id, i]))
   return (
-    <div className="tower" style={{ height: model.drivers.length * ROW_H }}>
+    <div className={`tower${stints ? ' with-tyres' : ''}`} style={{ height: model.drivers.length * ROW_H }}>
       {model.drivers.map((d) => {
         const i = order.get(d.id) ?? 0
         const c = cars[i]
         const gained = d.grid - (i + 1)
+        const tyre = stints && !c.out ? compoundAt(stints.get(d.number), Math.min(model.totalLaps, c.lap + 1)) : null
+        const ti = tyre ? compoundInfo(tyre) : null
         return (
-          <div
+          <button
+            type="button"
             key={d.id}
-            className={`tower-row ${c.out ? 'out' : ''} ${c.inPit ? 'pit' : ''}`}
+            className={`tower-row ${c.out ? 'out' : ''} ${c.inPit ? 'pit' : ''} ${selected === d.id ? 'selected' : ''}`}
             style={{ transform: `translateY(${i * ROW_H}px)`, ['--team' as string]: d.color }}
+            aria-pressed={selected === d.id}
+            title="Pokaż dane bolidu"
+            onClick={() => onSelect(selected === d.id ? null : d.id)}
           >
             <span className="t-pos">{c.out ? '–' : i + 1}</span>
             <span className="t-bar" />
             <span className="t-code">{d.code}</span>
             <span className="t-team muted small">{d.teamName}</span>
+            {stints && (
+              <span className="t-tyre" title={ti ? `Opony: ${ti.label}` : 'Brak danych o oponach'}>
+                {ti ? <i style={{ ['--tyre' as string]: ti.color }}>{ti.short}</i> : <i className="none">–</i>}
+              </span>
+            )}
             <span className={`t-delta ${gained > 0 ? 'up' : gained < 0 ? 'down' : ''}`}>
               {!c.out && t > 0 && d.grid < 99 && gained !== 0 ? `${gained > 0 ? '▲' : '▼'}${Math.abs(gained)}` : ''}
             </span>
             <span className="t-last mono small">{c.inPit ? <b className="pit-badge">PIT</b> : fmtLap(c.lastLap)}</span>
             <span className="t-gap mono">{c.gap}</span>
-          </div>
+          </button>
         )
       })}
     </div>
@@ -478,6 +744,15 @@ export default function Replay() {
   const { data, error, loading, progress } = useReplayData(season, round)
   const model = data?.model ?? null
   const liveState = useLive(season, data?.race.date, model)
+  const liveSetup = liveState.status === 'ready' ? liveState.setup : null
+  const raceExtras = useRaceExtras(season, data?.race.date, model, liveState)
+  const champ = useChampInput(season, round, data?.race)
+  const [pick, setPick] = useState<{ race: string; id: string | null }>({ race: '', id: null })
+  const selected = pick.race === `${season}/${round}` ? pick.id : null
+  const setSelected = useCallback((id: string | null) => setPick({ race: `${season}/${round}`, id }), [season, round])
+  const selectedNumber = model?.drivers.find((d) => d.id === selected)?.number
+  const tel = useTelemetry(season, liveSetup, selectedNumber)
+  const extras: RaceExtras = useMemo(() => ({ ...raceExtras, selected }), [raceExtras, selected])
 
   // t – migawka czasu dla Reacta (~10 Hz); tRef – czas ciągły, z którego co klatkę czytają mapa i 3D
   const [t, setT] = useState(0)
@@ -515,6 +790,30 @@ export default function Replay() {
     seek(0)
     setPlaying(false)
   }, [season, round, seek])
+
+  // dodatki dla widoku 3D (czytane w pętli rysowania – bez przebudowy sceny)
+  const extras3d = useRef<SimExtras>({})
+  useEffect(() => {
+    const fromRaw = scene?.kind === 'live' ? scene.fromRaw : undefined
+    const track = liveSetup?.live.track
+    if (!fromRaw || !track || !liveSetup || !model) {
+      extras3d.current = {}
+      return
+    }
+    const live = liveSetup.live
+    const windows = raceExtras.windows
+    const raw = (p: [number, number, number]): P3 => fromRaw({ x: p[0], y: p[1], z: p[2] })
+    extras3d.current = {
+      drsZones: raceExtras.zones.map((z) => zonePoints(track, z).map(raw)),
+      scAt: (time) => {
+        const ms = live.startMs + time * 1000
+        if (neutralAt(windows, ms) !== 'SC') return null
+        const lead = stateAt(model, time).find((c) => !c.out && !c.done)
+        const p = lead && live.positionAt(lead.d.number, ms)
+        return p ? raw(safetyCarPoint(track, p)) : null
+      },
+    }
+  }, [scene, liveSetup, model, raceExtras])
 
   // Zegar w requestAnimationFrame poza Reactem: czas płynie ciągle (performance.now × prędkość),
   // a cała strona przerysowuje się tylko co UI_INTERVAL_MS, nie w każdej klatce.
@@ -578,6 +877,7 @@ export default function Replay() {
     )
 
   const leader = stateAt(model, t)[0]
+  const neutralNow = liveSetup ? neutralAt(raceExtras.windows, liveSetup.live.startMs + t * 1000) : null
   const currentLap = Math.min(model.totalLaps, (leader?.lap ?? 0) + (leader?.done ? 0 : 1))
   const leaderCum = leader?.d.cum ?? [0]
 
@@ -669,7 +969,14 @@ export default function Replay() {
                 raceName={race.raceName}
                 playing={playing}
                 onPlay={onPlay}
+                extras={extras3d}
               />
+              {neutralNow && (
+                <div className={`neutral-badge sim3d-neutral ${neutralNow.toLowerCase()}`}>
+                  {NEUTRAL_LABEL[neutralNow]}
+                  {neutralNow === 'SC' && <small> · pozycja SC przybliżona</small>}
+                </div>
+              )}
             </Suspense>
           ) : (
             <div className="sim3d-wait muted small">Łączę z OpenF1, żeby zbudować tor w 3D z prawdziwymi wysokościami…</div>
@@ -690,7 +997,11 @@ export default function Replay() {
             <h2>Klasyfikacja na żywo</h2>
             <span className="muted small">odstęp do lidera</span>
           </div>
-          <Tower model={model} t={t} />
+          <Tower model={model} t={t} stints={raceExtras.stints} selected={selected} onSelect={setSelected} />
+          <p className="muted small tower-hint">
+            {raceExtras.stints ? 'Opony z OpenF1. ' : liveSetup ? '' : 'Opony i telemetria: wyścigi od 2023 r. (OpenF1). '}
+            Kliknij kierowcę, by zobaczyć dane bolidu.
+          </p>
         </section>
         <div className="replay-side">
           {view === '2d' && (
@@ -698,7 +1009,7 @@ export default function Replay() {
             <div className="track-card-head">
               <ViewToggle view={view} setView={setView} webgl={webgl} />
             </div>
-            <SmoothMap model={model} t={t} tRef={tRef} playing={playing} setup={liveState.status === 'ready' ? liveState.setup : null} track={track} />
+            <SmoothMap model={model} t={t} tRef={tRef} playing={playing} setup={liveState.status === 'ready' ? liveState.setup : null} track={track} extras={extras} />
             <p className="muted small center">
               {liveState.status === 'ready'
                 ? 'Prawdziwe pozycje bolidów i kształt toru z OpenF1 (openf1.org)'
@@ -710,6 +1021,7 @@ export default function Replay() {
             </p>
           </section>
           )}
+          {selected && <TelemetryPanel model={model} t={t} selected={selected} setup={liveSetup} tel={tel} onClose={() => setSelected(null)} />}
           <section className="card">
             <div className="card-head">
               <h2>Komentarz</h2>
@@ -719,6 +1031,8 @@ export default function Replay() {
           </section>
         </div>
       </div>
+
+      {champ.data && <Championship model={model} t={t} input={champ.data} />}
 
       <section className="card">
         <div className="card-head">

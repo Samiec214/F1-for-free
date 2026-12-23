@@ -87,7 +87,12 @@ export interface OF1Location {
 
 /** Sesja wyścigu (albo sprintu) odpowiadająca dacie z Jolpica. */
 export async function findRaceSession(season: string, raceDate: string, sprint = false): Promise<OF1Session | null> {
-  const sessions = await cached<OF1Session[]>(`sessions?year=${season}&session_name=${sprint ? 'Sprint' : 'Race'}`)
+  return findSession(season, raceDate, sprint ? 'Sprint' : 'Race')
+}
+
+/** Sesja o danej nazwie (Race, Sprint, Qualifying) najbliższa dacie wyścigu. */
+export async function findSession(season: string, raceDate: string, name: 'Race' | 'Sprint' | 'Qualifying'): Promise<OF1Session | null> {
+  const sessions = await cached<OF1Session[]>(`sessions?year=${season}&session_name=${name}`)
   const target = new Date(`${raceDate}T12:00:00Z`).getTime()
   let best: OF1Session | null = null
   let bestD = 2.5 * 86400e3
@@ -187,8 +192,12 @@ export interface OF1CarData {
   n_gear: number
   throttle: number
   brake: number
-  drs: number
+  drs: number | null
 }
+
+/** Okrążenia jednego kierowcy (zapisywane w localStorage – dane zakończonej sesji się nie zmieniają). */
+export const getDriverLapsStored = (sessionKey: number, driverNumber: number) =>
+  stored<OF1Lap[]>(`laps?session_key=${sessionKey}&driver_number=${driverNumber}`)
 
 export const getStints = (sessionKey: number) => stored<OF1Stint[]>(`stints?session_key=${sessionKey}`)
 export const getRaceControl = (sessionKey: number) => stored<OF1RaceControl[]>(`race_control?session_key=${sessionKey}`)
