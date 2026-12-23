@@ -124,7 +124,7 @@ describe('serwer powiadomień (Worker)', () => {
     // 15 minut przed wyścigiem – jedno powiadomienie (a), wygasła subskrypcja usunięta
     const r = await runCron(env, race - 15 * 60e3, net.f)
     expect(r.sent).toBe(1)
-    expect(r.sessions).toEqual(['2027-1-race'])
+    expect(r.sessions).toEqual(['2027-albert_park-race'])
     expect(await env.PUSH.get(await subKey(gone.endpoint))).toBeNull()
     // kolejne uruchomienie crona minutę później – bez dubli
     const before = net.pushes.length
@@ -150,5 +150,163 @@ describe('serwer powiadomień (Worker)', () => {
     const r3 = await runCron(env, race - 13.3 * 60e3, net.f)
     expect(r1.sent + r2.sent + r3.sent).toBe(BATCH + 5)
     expect(new Set(net.pushes).size).toBe(BATCH + 5)
+  })
+
+  // --- harmonogram z publikacji (data/push-sessions.json): wyprzedzenie, zmiany godzin, odwołania ---
+  const RACE = Date.parse('2027-03-07T04:00:00Z')
+  const QUALI = Date.parse('2027-03-06T05:00:00Z')
+  const sess = (o: Record<string, unknown> = {}) => ({ id: '2027-albert_park-race', kind: 'race', season: '2027', round: '1', gp: 'Grand Prix Australii', start: RACE, n: 2, ...o })
+  function withAssets(env: Env, file: { current: unknown }) {
+    env.ASSETS = { fetch: async () => new Response(JSON.stringify(file.current), { status: 200 }) }
+    return env
+  }
+  const pub = (generated: string, sessions: unknown[], complete = ['2027']) => ({ v: 1, generated, complete, sessions })
+  function pushNet() {
+    const bodies: string[] = []
+    const f = (async (url: string) => {
+      bodies.push(String(url))
+      return new Response(null, { status: 201 })
+    }) as unknown as typeof fetch
+    return { f, bodies }
+  }
+
+  it('wyprzedzenie 15/30/60 min; stare subskrypcje bez wyboru dostają 15 min', async () => {
+    const file = { current: pub('g1', [sess()]) }
+    const env = withAssets(await makeEnv(), file)
+    const legacy = await browserSub(1)
+    await env.PUSH.put(await subKey(legacy.endpoint), JSON.stringify({ sub: legacy, kinds: ['race'], tz: 'UTC', site: 'https://x/' }), {
+      metadata: { sub: legacy, kinds: ['race'], tz: 'UTC', site: 'https://x/' },
+    })
+    const s60 = await browserSub(2)
+    const res = await handleApi(post('subscribe', { subscription: s60, kinds: ['race'], lead: 60 }), env)
+    expect(((await res.json()) as { lead: number }).lead).toBe(60)
+    const bad = await handleApi(post('subscribe', { subscription: await browserSub(3), kinds: ['race'], lead: 45 }), env)
+    expect(((await bad.json()) as { lead: number }).lead).toBe(15)
+    const net = pushNet()
+    await runCron(env, RACE - 120 * 60e3, net.f) // pierwsze uruchomienie: poznaje harmonogram
+    expect((await runCron(env, RACE - 60 * 60e3, net.f)).sent).toBe(1)
+    expect(net.bodies).toEqual([s60.endpoint])
+    expect((await runCron(env, RACE - 59 * 60e3, net.f)).sent).toBe(0)
+    const r15 = await runCron(env, RACE - 15 * 60e3, net.f)
+    expect(r15.sent).toBe(2) // stara subskrypcja + ta z błędnym wyborem (45 → 15)
+    expect(net.bodies.slice(1).sort()).toContain(legacy.endpoint)
+  })
+
+  it('zmiana godziny po wysłanym przypomnieniu: powiadomienie o zmianie i nowe przypomnienie, bez dubli', async () => {
+    const file = { current: pub('g1', [sess()]) }
+    const env = withAssets(await makeEnv(), file)
+    const a = await browserSub(1)
+    await handleApi(post('subscribe', { subscription: a, kinds: ['race'] }), env)
+    const net = pushNet()
+    await runCron(env, RACE - 60 * 60e3, net.f)
+    expect((await runCron(env, RACE - 15 * 60e3, net.f)).sent).toBe(1) // przypomnienie
+    // start przesunięty o 2 h (potwierdzają 2 źródła) – informujemy od razu
+    const later = RACE + 2 * 3600e3
+    file.current = pub('g2', [sess({ start: later })])
+    expect((await runCron(env, RACE - 14 * 60e3, net.f)).sent).toBe(1)
+    expect((await runCron(env, RACE - 13 * 60e3, net.f)).sent).toBe(0) // bez dubli
+    // stara godzina mija bez kolejnych powiadomień, nowe przypomnienie 15 min przed nowym startem
+    expect((await runCron(env, RACE - 1 * 60e3, net.f)).sent).toBe(0)
+    expect((await runCron(env, later - 15 * 60e3, net.f)).sent).toBe(1)
+    expect(net.bodies.length).toBe(3)
+  })
+
+  it('zmiana potwierdzona tylko przez jedno źródło czeka na kolejną publikację', async () => {
+    const file = { current: pub('g1', [sess()]) }
+    const env = withAssets(await makeEnv(), file)
+    await handleApi(post('subscribe', { subscription: await browserSub(1), kinds: ['race'] }), env)
+    const net = pushNet()
+    const t0 = RACE - 2 * 86400e3
+    await runCron(env, t0, net.f)
+    file.current = pub('g2', [sess({ start: RACE + 3600e3, n: 1 })])
+    expect((await runCron(env, t0 + 60e3, net.f)).sent).toBe(0)
+    // chwilowa zmiana źródła – w kolejnej publikacji wraca stara godzina: brak alarmu
+    file.current = pub('g3', [sess()])
+    expect((await runCron(env, t0 + 20 * 60e3, net.f)).sent).toBe(0)
+    file.current = pub('g4', [sess({ start: RACE + 3600e3, n: 1 })])
+    expect((await runCron(env, t0 + 40 * 60e3, net.f)).sent).toBe(0)
+    file.current = pub('g5', [sess({ start: RACE + 3600e3, n: 1 })])
+    expect((await runCron(env, t0 + 60 * 60e3, net.f)).sent).toBe(1)
+  })
+
+  it('odwołanie: dopiero po dwóch publikacjach bez sesji, nie przy niepełnych źródłach ani przy błędzie pliku', async () => {
+    const quali = sess({ id: '2027-albert_park-quali', kind: 'quali', start: QUALI })
+    const file: { current: unknown } = { current: pub('g1', [sess(), quali]) }
+    const env = withAssets(await makeEnv(), file)
+    const a = await browserSub(1)
+    await handleApi(post('subscribe', { subscription: a, kinds: ['race'] }), env)
+    const net = pushNet()
+    const t0 = RACE - 3 * 86400e3
+    await runCron(env, t0, net.f)
+    // sezon bez kompletu źródeł – brak sesji nic nie znaczy
+    file.current = pub('g2', [quali], [])
+    await runCron(env, t0 + 60e3, net.f)
+    file.current = pub('g3', [quali], [])
+    expect((await runCron(env, t0 + 60 * 60e3, net.f)).sent).toBe(0)
+    // uszkodzony plik – ignorowany
+    file.current = { v: 1, generated: 'zly', sessions: [{ id: 'X' }] }
+    expect((await runCron(env, t0 + 61 * 60e3, net.f)).sent).toBe(0)
+    // komplet źródeł: pierwszy brak – czekamy; drugi po ≥ 30 min – odwołanie
+    file.current = pub('g4', [quali])
+    expect((await runCron(env, t0 + 62 * 60e3, net.f)).sent).toBe(0)
+    file.current = pub('g5', [quali])
+    expect((await runCron(env, t0 + 70 * 60e3, net.f)).sent).toBe(0) // za wcześnie
+    file.current = pub('g6', [quali])
+    expect((await runCron(env, t0 + 95 * 60e3, net.f)).sent).toBe(1)
+    file.current = pub('g7', [quali])
+    expect((await runCron(env, t0 + 120 * 60e3, net.f)).sent).toBe(0) // bez dubli
+    // odwołany wyścig nie dostaje przypomnienia
+    expect((await runCron(env, RACE - 15 * 60e3, net.f)).sent).toBe(0)
+    expect(net.bodies.length).toBe(1)
+  })
+
+  it('sesja, która wróciła przed potwierdzeniem, nie jest odwołana', async () => {
+    const file = { current: pub('g1', [sess()]) }
+    const env = withAssets(await makeEnv(), file)
+    await handleApi(post('subscribe', { subscription: await browserSub(1), kinds: ['race'] }), env)
+    const net = pushNet()
+    const t0 = RACE - 3 * 86400e3
+    await runCron(env, t0, net.f)
+    file.current = pub('g2', [])
+    await runCron(env, t0 + 60e3, net.f)
+    file.current = pub('g3', [sess()])
+    await runCron(env, t0 + 40 * 60e3, net.f)
+    file.current = pub('g4', [])
+    expect((await runCron(env, t0 + 80 * 60e3, net.f)).sent).toBe(0)
+    file.current = pub('g5', [sess()])
+    await runCron(env, t0 + 120 * 60e3, net.f)
+    expect((await runCron(env, RACE - 15 * 60e3, net.f)).sent).toBe(1) // przypomnienie normalnie
+  })
+
+  it(`limity: najwyżej ${BATCH} powiadomień i < 50 subrequestów na uruchomienie`, async () => {
+    const file = { current: pub('g1', [sess()]) }
+    const env = withAssets(await makeEnv(), file)
+    const ops = { n: 0 }
+    const kv = env.PUSH
+    env.PUSH = {
+      get: (k) => (ops.n++, kv.get(k)),
+      put: (k, v, o) => (ops.n++, kv.put(k, v, o)),
+      delete: (k) => (ops.n++, kv.delete(k)),
+      list: (o) => (ops.n++, kv.list(o)),
+    } as KV
+    for (let i = 0; i < 35; i++) {
+      const s = await browserSub(200 + i)
+      const rec = { sub: s, kinds: ['race'], tz: 'UTC', site: 'https://x/' }
+      await kv.put(await subKey(s.endpoint), JSON.stringify(rec), i % 5 ? { metadata: rec } : undefined) // część bez metadanych
+    }
+    const net = pushNet()
+    await runCron(env, RACE - 60 * 60e3, net.f)
+    let total = 0
+    for (let m = 0; m < 5; m++) {
+      ops.n = 0
+      const before = net.bodies.length
+      const r = await runCron(env, RACE - (15 - m) * 60e3, net.f)
+      const fetches = net.bodies.length - before
+      expect(r.sent).toBeLessThanOrEqual(BATCH)
+      expect(ops.n + fetches + 1).toBeLessThan(50) // +1 = plik harmonogramu
+      total += r.sent
+    }
+    expect(total).toBe(35)
+    expect(new Set(net.bodies).size).toBe(35)
   })
 })

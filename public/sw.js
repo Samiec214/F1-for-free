@@ -142,12 +142,12 @@ self.addEventListener('pushsubscriptionchange', (event) => {
       const old = event.oldSubscription
       const sub = event.newSubscription || (await self.registration.pushManager.subscribe(old ? old.options : { userVisibleOnly: true }))
       const prefs = await (await caches.open('pitwall-prefs')).match('prefs')
-      const p = prefs ? await prefs.json() : { kinds: ['quali', 'race'], tz: 'Europe/Warsaw', api: '' }
+      const p = prefs ? await prefs.json() : { kinds: ['quali', 'race'], tz: 'Europe/Warsaw', lead: 15, api: '' }
       if (!p.api) return
       await fetch(`${p.api}/subscribe`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ subscription: sub.toJSON(), kinds: p.kinds, tz: p.tz }),
+        body: JSON.stringify({ subscription: sub.toJSON(), kinds: p.kinds, tz: p.tz, lead: p.lead || 15 }),
       })
     })(),
   )

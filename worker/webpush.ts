@@ -97,13 +97,29 @@ async function signingKey(v: Vapid): Promise<CryptoKey> {
   return crypto.subtle.importKey('jwk', jwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign'])
 }
 
+/**
+ * Podpisane nagłówki VAPID w pamięci izolatu (klucz: usługa push + klucz publiczny).
+ * Jeden podpis ES256 na usługę (FCM, Mozilla, Apple…) zamiast na każde powiadomienie
+ * – to główna oszczędność CPU przy wysyłce paczek w cronie.
+ */
+const jwtCache = new Map<string, { value: string; exp: number }>()
+const JWT_LIFE = 12 * 3600
+const JWT_REUSE = 3600
+
 /** Nagłówek Authorization (VAPID) dla danej usługi push. */
 export async function vapidAuth(endpoint: string, v: Vapid, now = Date.now()): Promise<string> {
   const aud = new URL(endpoint).origin
+  const ck = `${aud}|${v.publicKey}|${v.subject}`
+  const hit = jwtCache.get(ck)
+  if (hit && hit.exp - now / 1000 > JWT_REUSE) return hit.value
+  const exp = Math.floor(now / 1000) + JWT_LIFE
   const head = b64u(enc.encode(JSON.stringify({ typ: 'JWT', alg: 'ES256' })))
-  const body = b64u(enc.encode(JSON.stringify({ aud, exp: Math.floor(now / 1000) + 12 * 3600, sub: v.subject })))
+  const body = b64u(enc.encode(JSON.stringify({ aud, exp, sub: v.subject })))
   const sig = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, await signingKey(v), enc.encode(`${head}.${body}`))
-  return `vapid t=${head}.${body}.${b64u(sig)}, k=${v.publicKey}`
+  const value = `vapid t=${head}.${body}.${b64u(sig)}, k=${v.publicKey}`
+  if (jwtCache.size > 32) jwtCache.clear()
+  jwtCache.set(ck, { value, exp })
+  return value
 }
 
 export interface SendResult {
