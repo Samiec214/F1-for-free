@@ -537,6 +537,12 @@ table.results { font-family: var(--mono); font-size: 0.86rem; }
 .app-kind input { width: 20px; height: 20px; accent-color: var(--accent); }
 .app-kind span { display: flex; flex-direction: column; }
 .app-kinds:disabled .app-kind { opacity: 0.55; cursor: default; }
+.app-leads { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 12px; }
+.app-leads .app-kind { justify-content: center; padding: 10px 8px; }
+.app-cal { display: grid; gap: 8px; margin-top: 14px; }
+.app-cal .app-actions { margin-top: 0; }
+.app-privacy { margin-top: 10px; }
+.app-privacy summary { cursor: pointer; }
 .app-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .app-status { align-self: flex-start; margin: 0; }
 .app-msg { margin: 0; padding: 10px 12px; border-left: 3px solid var(--accent); background: rgba(79, 240, 255, 0.06); }

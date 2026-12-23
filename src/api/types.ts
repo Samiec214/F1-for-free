@@ -25,6 +25,8 @@ export interface Race {
   Circuit: Circuit
   date: string
   time?: string
+  /** weekend odwołany według większości źródeł (scripts/schedule_sources.py) */
+  cancelled?: boolean
   FirstPractice?: SessionTime
   SecondPractice?: SessionTime
   ThirdPractice?: SessionTime

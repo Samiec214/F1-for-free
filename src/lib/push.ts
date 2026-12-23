@@ -1,4 +1,4 @@
-import { DEFAULT_KINDS, PUSH_KINDS, type PushKind } from './pushSchedule'
+import { DEFAULT_KINDS, isLead, LEAD_MIN, PUSH_KINDS, type Lead, type PushKind } from './pushSchedule'
 
 /**
  * Powiadomienia push w przeglądarce: rejestracja service workera, zapis subskrypcji
@@ -9,6 +9,7 @@ import { DEFAULT_KINDS, PUSH_KINDS, type PushKind } from './pushSchedule'
 export const VAPID_PUBLIC_KEY = 'BKYprLMsdvyyLhxG_986JQwmA30UC02d7OdgEF9bjPYQZOjqUbNwMCqoqt9HZFjXJaTobenlt7E4GV0KvFh5kvw'
 const WORKER = 'https://app.pitwall-f1.workers.dev'
 const PREFS_KEY = 'f1:push-kinds'
+const LEAD_KEY = 'f1:push-lead'
 
 /** Adres API: na workers.dev (i lokalnie pod `wrangler dev`) ten sam serwer, z GitHub Pages – Worker przez CORS. */
 export function apiBase(loc: { hostname: string; origin: string; port?: string } = location): string {
@@ -43,6 +44,16 @@ export function savedKinds(): PushKind[] {
   return DEFAULT_KINDS
 }
 
+export function savedLead(): Lead {
+  try {
+    const v = Number(localStorage.getItem(LEAD_KEY))
+    if (isLead(v)) return v
+  } catch {
+    /* brak */
+  }
+  return LEAD_MIN
+}
+
 function urlKey(b64: string): Uint8Array<ArrayBuffer> {
   const s = atob(b64.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((b64.length + 3) % 4))
   return Uint8Array.from(s, (c) => c.charCodeAt(0))
@@ -71,7 +82,7 @@ async function post(path: string, body: unknown) {
 }
 
 /** Prosi o zgodę, subskrybuje i zapisuje wybór na serwerze. */
-export async function enablePush(kinds: PushKind[]): Promise<PushSubscription> {
+export async function enablePush(kinds: PushKind[], lead: Lead = LEAD_MIN): Promise<PushSubscription> {
   const perm = await Notification.requestPermission()
   if (perm !== 'granted') throw new Error('Powiadomienia są zablokowane w ustawieniach przeglądarki.')
   const reg = (await registerSW()) ?? (() => { throw new Error('Brak service workera') })()
@@ -80,12 +91,13 @@ export async function enablePush(kinds: PushKind[]): Promise<PushSubscription> {
     (await reg.pushManager.getSubscription()) ??
     (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlKey(VAPID_PUBLIC_KEY) }))
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone
-  await post('subscribe', { subscription: sub.toJSON(), kinds, tz })
+  await post('subscribe', { subscription: sub.toJSON(), kinds, tz, lead })
   localStorage.setItem(PREFS_KEY, JSON.stringify(kinds))
+  localStorage.setItem(LEAD_KEY, String(lead))
   // service worker potrzebuje tych danych, gdy przeglądarka sama odnowi subskrypcję
   try {
     const c = await caches.open('pitwall-prefs')
-    await c.put('prefs', new Response(JSON.stringify({ kinds, tz, api: apiBase() })))
+    await c.put('prefs', new Response(JSON.stringify({ kinds, tz, lead, api: apiBase() })))
   } catch {
     /* brak Cache API */
   }

@@ -5,6 +5,7 @@ on:
     branches: [main]
   workflow_dispatch:
   # Najnowsze wydanie F1DB i newsy: w weekendy wyścigowe (pt–pn, UTC) co 20 minut, w tygodniu co 2 godziny.
+  # Uwaga: GitHub uruchamia crony z opóźnieniem – w grudniu 2026 faktyczne odstępy w weekendy wynosiły średnio 45–130 min.
   # Repozytorium jest publiczne, więc minuty GitHub Actions są darmowe; jedna publikacja trwa ok. 1 minuty.
   schedule:
     - cron: '7,27,47 * * * 5,6,0,1'

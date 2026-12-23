@@ -17,7 +17,11 @@ import sys
 import urllib.request
 import zipfile
 from collections import defaultdict
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import schedule_outputs  # noqa: E402
+import schedule_sources  # noqa: E402
 
 RELEASE_URL = 'https://github.com/f1db/f1db/releases/latest/download/f1db-json-splitted.zip'
 OUT = os.path.join(os.path.dirname(__file__), '..', 'public', 'data')
@@ -240,6 +244,30 @@ def main():
         with open(full, 'w', encoding='utf-8') as f:
             json.dump(data, f, ensure_ascii=False, separators=(',', ':'))
 
+    # Godziny sesji bieżącego i następnego sezonu: uzgadniamy F1DB z Jolpica i sportstimes/f1
+    # (reguła w scripts/schedule_sources.py). Błąd któregokolwiek źródła nie przerywa budowania.
+    now = datetime.now(timezone.utc)
+    reconciled, complete = {}, {}
+    for y in (now.year, now.year + 1):
+        if y not in by_year:
+            continue
+        base = sorted((races[i] for i in by_year[y]), key=lambda r: int(r['round']))
+        try:
+            srcs = {} if os.environ.get('PITWALL_OFFLINE') else schedule_sources.load_sources(y)
+            res, notes = schedule_sources.reconcile_season(y, base, srcs, now)
+            ok = sum(1 for s in srcs.values() if schedule_sources.season_ok(s, len(base)))
+            complete[y] = ok == 2
+            for r in res:
+                schedule_sources.apply_times(r)
+            reconciled[y] = res
+            for n in notes:
+                print(f'Harmonogram: {n}')
+            print(f'Harmonogram {y}: {len(base)} weekendów, głosujące źródła dodatkowe: {ok}/2')
+        except Exception as e:  # noqa: BLE001
+            complete[y] = False
+            print(f'UWAGA: uzgadnianie godzin {y} nie powiodło się ({type(e).__name__}: {e}) – zostają godziny z F1DB')
+            reconciled[y], _ = schedule_sources.reconcile_season(y, base, {}, now)
+
     years = sorted(by_year)
     write('seasons.json', mr(SeasonTable={'Seasons': [{'season': str(y)} for y in years]}))
 
@@ -315,6 +343,12 @@ def main():
             'Races': career.get(did, []),
             'StandingsLists': career_standings.get(did, []),
         })
+
+    names = schedule_outputs.gp_names_pl(os.path.join(os.path.dirname(__file__), '..', 'src', 'lib', 'pl.ts'))
+    sessions, cancelled = schedule_outputs.collect(reconciled, names)
+    write('push-sessions.json', schedule_outputs.push_json(sessions, now, complete))
+    ics = schedule_outputs.write_ics(os.path.join(OUT, '..'), sessions, cancelled, now)
+    print(f"Harmonogram: {len(sessions)} sesji z godziną, {len(cancelled)} odwołanych; kalendarze: {', '.join(ics)}; sezony z kompletem źródeł: {[y for y, ok in complete.items() if ok]}")
 
     meta = {
         'source': 'F1DB',
