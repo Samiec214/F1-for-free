@@ -621,3 +621,53 @@ table.results { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
   .start-lights { position: relative; top: auto; right: auto; align-self: flex-start; align-items: flex-start; margin: 0 0 16px; flex-direction: row; align-items: center; gap: 10px; }
   .start-lights .sl-label { align-items: flex-start; }
 }
+
+/* ---------- symulacja: opony, dane bolidu, SC, DRS, mistrzostwa ---------- */
+.tower.with-tyres .tower-row { grid-template-columns: 28px 4px 48px 1fr 22px 36px 84px 92px; }
+button.tower-row { width: auto; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+button.tower-row:focus-visible { outline: 2px solid var(--accent, #4ff0ff); outline-offset: -2px; }
+.tower-row.selected { background: color-mix(in srgb, var(--team) 18%, transparent); box-shadow: inset 0 0 0 1px var(--team); }
+.t-tyre { display: grid; place-items: center; }
+.t-tyre i { font-style: normal; font-weight: 900; font-size: 0.68rem; width: 20px; height: 20px; display: grid; place-items: center; border-radius: 50%; border: 3px solid var(--tyre); color: var(--tyre); background: #0b0b0f; line-height: 1; }
+.t-tyre i.none { border-color: transparent; color: var(--muted); background: none; }
+.tower-hint { margin: 8px 0 0; }
+.drs-zone { fill: none; stroke: #3bff7a; stroke-width: 9; stroke-linecap: round; opacity: 0.75; }
+.safety-car rect { fill: #ffb020; stroke: #0b0b0f; stroke-width: 4; }
+.safety-car text { font: 900 15px var(--mono, monospace); fill: #1a1300; }
+.car.live .sel-ring { fill: none; stroke: #fff; stroke-width: 3; }
+.sc-note, .drs-legend { position: absolute; left: 10px; font-size: 0.7rem; color: var(--muted); pointer-events: none; }
+.sc-note { bottom: 28px; color: #ffb020; }
+.drs-legend { bottom: 8px; color: #3bff7a; }
+.sim3d-card { position: relative; }
+.sim3d-neutral { position: absolute; top: 12px; right: 12px; z-index: 3; }
+.sim3d-neutral small { font-weight: 500; opacity: 0.8; }
+.telemetry-card .card-head h2 { display: flex; align-items: center; gap: 8px; }
+.tel-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--team); box-shadow: 0 0 8px var(--team); display: inline-block; }
+.tel-grid { display: grid; grid-template-columns: 1fr 1fr 1.2fr; gap: 10px 14px; align-items: center; }
+.tel-big { display: flex; align-items: baseline; gap: 6px; }
+.tel-big b { font-size: 1.9rem; font-weight: 900; }
+.tel-drs { font-size: 0.8rem; padding: 6px 10px; border-radius: var(--radius); background: rgba(255,255,255,0.05); text-align: center; }
+.tel-drs.open { background: rgba(59,255,122,0.16); color: #3bff7a; }
+.tel-drs.eligible { color: #ffd12e; }
+.tel-row { grid-column: 1 / -1; display: grid; grid-template-columns: 70px 1fr 76px; gap: 10px; align-items: center; }
+.tel-row .mono { text-align: right; }
+.tel-bar { height: 10px; border-radius: 5px; background: rgba(255,255,255,0.07); overflow: hidden; }
+.tel-bar i { display: block; height: 100%; background: #3bff7a; transition: width 0.12s linear; }
+.tel-bar.brake i { background: #ff3b3b; }
+.tel-src { margin: 10px 0 0; }
+.champ-list { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 4px; }
+.champ-list li { display: grid; grid-template-columns: 28px 4px minmax(0, 1fr) 36px 52px 64px; gap: 8px; align-items: center; padding: 6px 10px; border-radius: var(--radius); background: rgba(255,255,255,0.025); font-family: var(--mono); }
+.c-pos { font-weight: 900; text-align: center; }
+.c-name { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.c-move { text-align: right; font-weight: 700; }
+.c-move.up { color: var(--green, #3bc45a); }
+.c-move.down { color: var(--red, #ff3b3b); }
+.c-gain { text-align: right; color: #3bff7a; }
+.c-pts { text-align: right; font-weight: 800; }
+@media (max-width: 600px) {
+  .tel-grid { grid-template-columns: 1fr 1fr; }
+  .tel-drs { grid-column: 1 / -1; }
+  .champ-list li { grid-template-columns: 24px 4px minmax(0, 1fr) 30px 46px 56px; gap: 6px; }
+}
+@media (max-width: 760px) { .tower.with-tyres .tower-row { grid-template-columns: 24px 4px 44px 22px 1fr 74px; } }
+@media (prefers-reduced-motion: reduce) { .tel-bar i { transition: none; } }

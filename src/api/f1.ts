@@ -125,6 +125,12 @@ export async function getConstructorStandings(season: string): Promise<Construct
   return (fix ? correctConstructors(list, fix) : list)?.ConstructorStandings ?? []
 }
 
+/** Klasyfikacja konstruktorów po danej rundzie (bez doliczania świeżych wyników). */
+export async function getConstructorStandingsAt(season: string, round: string): Promise<ConstructorStanding[]> {
+  const data = await api(`/${season}/${round}/constructorStandings`, { limit: 100 })
+  return data.StandingsTable?.StandingsLists[0]?.ConstructorStandings ?? []
+}
+
 export async function getSeasonDrivers(season: string): Promise<Driver[]> {
   const data = await api(`/${season}/drivers`, { limit: 100 })
   return data.DriverTable?.Drivers ?? []

@@ -223,7 +223,7 @@ export function toTrace(data: OF1CarData[]): TracePoint[] {
       throttle: Math.min(100, Math.max(0, s.throttle)),
       brake: s.brake > 0 ? 100 : 0,
       gear: s.n_gear,
-      drs: s.drs >= 10,
+      drs: (s.drs ?? 0) >= 10,
     })
   })
   return out
